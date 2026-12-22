@@ -295,6 +295,23 @@
     };
   }
 
+  function findDetailViewName(model) {
+    try {
+      const views = model?.appTemplate?._viewControlsByName || {};
+      for (const [key, v] of Object.entries(views)) {
+        const m = v?.model || v;
+        if (!m) continue;
+        const tbl = String(m.TableName || m.tableName || "").toUpperCase();
+        const type = String(m.ViewType || m.Type || m.ControlType || "").toLowerCase();
+        const name = String(m.Name || key || "");
+        if (tbl === "RAW DATA PUSH" && (type.includes("detail") || name.toLowerCase().includes("detail"))) {
+          return name;
+        }
+      }
+    } catch (_) {}
+    return "RAW DATA PUSH_Detail";
+  }
+
   function insertLocalPreviewAndOpenDetail(payload) {
     const model = window.AppModel;
     const t = Array.isArray(model?.Tables)
@@ -310,7 +327,6 @@
       return { ok: false, reason: "missing row or idService" };
     }
 
-    // Build exact AppSheet row object keyed by column Name (matches native RAW DATA PUSH rows)
     let maxRowNum = t.Rows.length;
     for (let i = Math.max(0, t.Rows.length - 30); i < t.Rows.length; i++) {
       const n = Number(t.Rows[i]?._RowNumber);
@@ -331,9 +347,12 @@
       const existingIdx = tbl.Rows.findIndex((r) => r && r["id service"] === idService);
       if (existingIdx >= 0) tbl.Rows[existingIdx] = rowObj;
       else tbl.Rows.push(rowObj);
+      // Also update key index map if AppSheet maintains one
+      if (tbl._rowsByKey && typeof tbl._rowsByKey === "object") {
+        tbl._rowsByKey[idService] = rowObj;
+      }
     }
 
-    // Invalidate AppSheet lookup/query caches if present so the new row key resolves immediately
     try {
       if (typeof model.appTemplate?._cacheStore?.clear === "function") {
         model.appTemplate._cacheStore.clear();
@@ -343,21 +362,39 @@
       }
     } catch (_) {}
 
-    // Always bounce through deck view first so AppSheet's SPA router unmounts any previous Detail view
-    // and mounts a fresh Detail controller for the new row (fixes 2nd+ consecutive push preview!)
-    const deckHash = "#appName=SmoothEMCA-1285992&page=deck&table=RAW+DATA+PUSH&view=RAW+DATA+PUSH+ORDER";
-    const detailHash = `#appName=SmoothEMCA-1285992&page=detail&row=${encodeURIComponent(idService)}&table=RAW+DATA+PUSH&view=RAW+DATA+PUSH_Detail`;
-    if (location.hash.includes("page=detail")) {
-      location.hash = deckHash;
-      setTimeout(() => {
-        location.hash = detailHash;
-        try { window.dispatchEvent(new HashChangeEvent("hashchange")); } catch (_) {}
-      }, 180);
-    } else {
+    const detailViewName = findDetailViewName(model);
+    const storeName = String(rowObj["ชื่อร้าน"] || "");
+    const deckHash = "#appName=SmoothEMCA-1285992&group=%5B%5D&page=deck&search=&sort=%5B%7B%22Column%22%3A%22Date+and+Time%22%2C%22Order%22%3A%22Descending%22%7D%5D&table=RAW+DATA+PUSH&view=RAW+DATA+PUSH+ORDER";
+    const detailHash = `#appName=SmoothEMCA-1285992&page=detail&row=${encodeURIComponent(idService)}&table=RAW+DATA+PUSH&view=${encodeURIComponent(detailViewName)}`;
+
+    const goDetail = () => {
       location.hash = detailHash;
       try { window.dispatchEvent(new HashChangeEvent("hashchange")); } catch (_) {}
+      // Verify Detail rendered; if still on deck list, click matching store row automatically
+      setTimeout(() => {
+        try {
+          const onDetail = document.querySelector(".SlideshowPage__line[data-testonly-column]");
+          const bodyTxt = document.body ? document.body.innerText : "";
+          if (onDetail && (!storeName || bodyTxt.includes(storeName))) return;
+          if (storeName) {
+            const items = Array.from(document.querySelectorAll(".DeckRow, [role='listitem'], .ListItem"));
+            const hit = items.find((el) => (el.innerText || "").includes(storeName));
+            if (hit) hit.click();
+          }
+        } catch (_) {}
+      }, 650);
+    };
+
+    // Always step through deck -> detail so AppSheet unmounts any previous Detail controller cleanly
+    if (location.hash.includes("page=detail")) {
+      location.hash = deckHash;
+      try { window.dispatchEvent(new HashChangeEvent("hashchange")); } catch (_) {}
+      setTimeout(goDetail, 220);
+    } else {
+      goDetail();
     }
-    return { ok: true, idService, detailHash };
+
+    return { ok: true, idService, detailViewName, detailHash };
   }
 
   window.addEventListener("message", async (ev) => {
