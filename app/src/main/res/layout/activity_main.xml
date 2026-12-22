@@ -1,19 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/rootLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg_canvas"
     android:orientation="vertical">
 
-    <!-- Minimal top bar -->
+    <!-- Native Flat Top Bar (48dp) -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="52dp"
+        android:layout_height="48dp"
         android:background="@color/bg_surface"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="16dp">
+        android:paddingStart="16dp"
+        android:paddingEnd="8dp">
 
         <TextView
             android:layout_width="0dp"
@@ -22,20 +24,44 @@
             android:letterSpacing="-0.02"
             android:text="Ghost Push"
             android:textColor="@color/ink_primary"
-            android:textSize="17sp"
+            android:textSize="16sp"
             android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/tvStatusBadge"
+        <!-- Minimal inline connection indicator (dot + label, no pill box) -->
+        <LinearLayout
+            android:id="@+id/layoutConnStatus"
             android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_pill"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="4dp"
-            android:text="รอเชื่อมต่อ"
-            android:textColor="@color/ink_secondary"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:layout_height="32dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="6dp">
+
+            <View
+                android:id="@+id/viewStatusDot"
+                android:layout_width="7dp"
+                android:layout_height="7dp"
+                android:background="@drawable/dot_status" />
+
+            <TextView
+                android:id="@+id/tvStatusBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:text="กำลังเชื่อมต่อ"
+                android:textColor="@color/ink_secondary"
+                android:textSize="12sp"
+                android:textStyle="normal" />
+        </LinearLayout>
+
+        <!-- Overflow Menu (3 dots) -->
+        <ImageButton
+            android:id="@+id/btnMoreMenu"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="เมนูเพิ่มเติม"
+            android:padding="8dp"
+            android:src="@drawable/ic_more_vert" />
     </LinearLayout>
 
     <View
@@ -43,440 +69,99 @@
         android:layout_height="1dp"
         android:background="@color/border_hairline" />
 
-    <!-- Content container -->
+    <!-- Main Content Container: AppSheet sits underneath ALWAYS VISIBLE so GeckoView never detaches! -->
     <FrameLayout
+        android:id="@+id/contentFrame"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <!-- PUSH TAB -->
-        <ScrollView
-            android:id="@+id/panelPush"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:clipToPadding="false"
-            android:fillViewport="true">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="16dp">
-
-                <!-- Primary Paste Button -->
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btnPaste"
-                    android:layout_width="match_parent"
-                    android:layout_height="50dp"
-                    android:insetTop="0dp"
-                    android:insetBottom="0dp"
-                    android:text="วางข้อมูลจาก Clipboard"
-                    android:textColor="#FFFFFF"
-                    android:textSize="14sp"
-                    android:textStyle="bold"
-                    app:backgroundTint="@color/brand_primary"
-                    app:cornerRadius="12dp"
-                    app:elevation="0dp" />
-
-                <!-- Subtle utility bar -->
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/tvSubStatus"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="ฐานข้อมูล 0 ร้าน"
-                        android:textColor="@color/ink_secondary"
-                        android:textSize="12sp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnRefreshCache"
-                        style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:minWidth="0dp"
-                        android:paddingHorizontal="8dp"
-                        android:text="อัปเดตฐานข้อมูล"
-                        android:textColor="@color/ink_primary"
-                        android:textSize="12sp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/btnCheckUpdate"
-                        style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:minWidth="0dp"
-                        android:paddingHorizontal="8dp"
-                        android:text="ตรวจอัปเดต"
-                        android:textColor="@color/brand_submit"
-                        android:textSize="12sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <!-- Preview & SKU verification card -->
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/cardPreview"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:visibility="gone"
-                    app:cardBackgroundColor="@color/bg_surface"
-                    app:cardCornerRadius="14dp"
-                    app:cardElevation="0dp"
-                    app:strokeColor="@color/border_hairline"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="16dp">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                android:id="@+id/tvStoreAccount"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:background="@drawable/bg_pill"
-                                android:paddingHorizontal="8dp"
-                                android:paddingVertical="2dp"
-                                android:textColor="@color/ink_secondary"
-                                android:textSize="11sp"
-                                android:textStyle="bold" />
-
-                            <TextView
-                                android:id="@+id/tvStoreDate"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="8dp"
-                                android:layout_weight="1"
-                                android:gravity="end"
-                                android:textColor="@color/ink_secondary"
-                                android:textSize="12sp" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnClearTop"
-                                style="@style/Widget.Material3.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="38dp"
-                                android:layout_marginStart="8dp"
-                                android:insetTop="0dp"
-                                android:insetBottom="0dp"
-                                android:minWidth="0dp"
-                                android:minHeight="0dp"
-                                android:paddingHorizontal="12dp"
-                                android:text="ล้างข้อมูล"
-                                android:textColor="@color/semantic_err"
-                                android:textSize="12sp"
-                                android:textStyle="bold"
-                                app:backgroundTint="@color/semantic_err_bg"
-                                app:cornerRadius="999dp" />
-                        </LinearLayout>
-
-                        <TextView
-                            android:id="@+id/tvStoreTitle"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:textColor="@color/ink_primary"
-                            android:textSize="16sp"
-                            android:textStyle="bold" />
-
-                        <TextView
-                            android:id="@+id/tvStoreMeta"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:lineSpacingMultiplier="1.3"
-                            android:textColor="@color/ink_secondary"
-                            android:textSize="12sp" />
-
-                        <!-- Clean inline summary bar -->
-                        <TextView
-                            android:id="@+id/tvSummaryLine"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:background="@drawable/bg_stat_tile"
-                            android:paddingHorizontal="12dp"
-                            android:paddingVertical="10dp"
-                            android:textColor="@color/ink_primary"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
-
-                        <!-- Warnings -->
-                        <TextView
-                            android:id="@+id/tvWarning"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="10dp"
-                            android:background="@color/semantic_warn_bg"
-                            android:lineSpacingMultiplier="1.3"
-                            android:padding="10dp"
-                            android:textColor="@color/semantic_warn"
-                            android:textSize="12sp"
-                            android:visibility="gone" />
-
-                        <!-- Filter chips -->
-                        <HorizontalScrollView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:scrollbars="none">
-
-                            <com.google.android.material.chip.ChipGroup
-                                android:id="@+id/chipGroupFilter"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                app:selectionRequired="true"
-                                app:singleLine="true"
-                                app:singleSelection="true">
-
-                                <com.google.android.material.chip.Chip
-                                    android:id="@+id/chipOrders"
-                                    style="@style/Widget.Material3.Chip.Filter"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:checked="true"
-                                    android:text="สั่งเพิ่ม" />
-
-                                <com.google.android.material.chip.Chip
-                                    android:id="@+id/chipAll"
-                                    style="@style/Widget.Material3.Chip.Filter"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="ทั้งหมด" />
-
-                                <com.google.android.material.chip.Chip
-                                    android:id="@+id/chipAvailable"
-                                    style="@style/Widget.Material3.Chip.Filter"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="มีสินค้า" />
-
-                                <com.google.android.material.chip.Chip
-                                    android:id="@+id/chipAbsent"
-                                    style="@style/Widget.Material3.Chip.Filter"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="ไม่มี" />
-                            </com.google.android.material.chip.ChipGroup>
-                        </HorizontalScrollView>
-
-                        <!-- Minimalist hairline-separated SKU list -->
-                        <LinearLayout
-                            android:id="@+id/containerSkuList"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:orientation="vertical" />
-
-                        <!-- Commit & Cancel actions -->
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="16dp"
-                            android:orientation="horizontal">
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnClearBottom"
-                                style="@style/Widget.Material3.Button.OutlinedButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="50dp"
-                                android:layout_marginEnd="8dp"
-                                android:insetTop="0dp"
-                                android:insetBottom="0dp"
-                                android:minWidth="96dp"
-                                android:text="ยกเลิก"
-                                android:textColor="@color/semantic_err"
-                                android:textSize="14sp"
-                                android:textStyle="bold"
-                                app:backgroundTint="@color/semantic_err_bg"
-                                app:cornerRadius="12dp"
-                                app:strokeColor="#FECACA"
-                                app:strokeWidth="1dp" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnSend"
-                                android:layout_width="0dp"
-                                android:layout_height="50dp"
-                                android:layout_weight="1"
-                                android:insetTop="0dp"
-                                android:insetBottom="0dp"
-                                android:text="ส่งข้อมูลเข้า AppSheet"
-                                android:textColor="#FFFFFF"
-                                android:textSize="14sp"
-                                android:textStyle="bold"
-                                app:backgroundTint="@color/brand_submit"
-                                app:cornerRadius="12dp"
-                                app:elevation="0dp" />
-                        </LinearLayout>
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <!-- Result notice -->
-                <TextView
-                    android:id="@+id/tvResult"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="@drawable/bg_stat_tile"
-                    android:lineSpacingMultiplier="1.3"
-                    android:padding="12dp"
-                    android:textColor="@color/ink_primary"
-                    android:textSize="13sp"
-                    android:visibility="gone" />
-
-                <!-- Background Push Queue Card -->
-                <com.google.android.material.card.MaterialCardView
-                    android:id="@+id/cardQueue"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="14dp"
-                    android:visibility="gone"
-                    app:cardBackgroundColor="@color/bg_surface"
-                    app:cardCornerRadius="14dp"
-                    app:cardElevation="0dp"
-                    app:strokeColor="@color/border_hairline"
-                    app:strokeWidth="1dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="14dp">
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                android:id="@+id/tvQueueHeader"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="คิวส่งข้อมูลเบื้องหลัง"
-                                android:textColor="@color/ink_primary"
-                                android:textSize="13sp"
-                                android:textStyle="bold" />
-
-                            <com.google.android.material.button.MaterialButton
-                                android:id="@+id/btnRetryQueue"
-                                style="@style/Widget.Material3.Button.TextButton"
-                                android:layout_width="wrap_content"
-                                android:layout_height="32dp"
-                                android:insetTop="0dp"
-                                android:insetBottom="0dp"
-                                android:minWidth="0dp"
-                                android:minHeight="0dp"
-                                android:paddingHorizontal="10dp"
-                                android:text="ส่งซ้ำ"
-                                android:textColor="@color/brand_submit"
-                                android:textSize="12sp"
-                                android:textStyle="bold"
-                                android:visibility="gone" />
-                        </LinearLayout>
-
-                        <TextView
-                            android:id="@+id/tvQueueBody"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="6dp"
-                            android:lineSpacingMultiplier="1.35"
-                            android:textColor="@color/ink_secondary"
-                            android:textSize="12sp" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <!-- History -->
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="20dp"
-                    android:text="ประวัติการส่ง"
-                    android:textColor="@color/ink_secondary"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvHistory"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:lineSpacingMultiplier="1.45"
-                    android:text="ยังไม่มีรายการ"
-                    android:textColor="@color/ink_secondary"
-                    android:textSize="12sp" />
-            </LinearLayout>
-        </ScrollView>
-
-        <!-- APPSHEET TAB (GeckoView) -->
+        <!-- BOTTOM LAYER: APPSHEET TAB (Always VISIBLE underneath!) -->
         <LinearLayout
             android:id="@+id/panelAppSheet"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="vertical"
-            android:visibility="gone">
+            android:background="@color/bg_surface"
+            android:orientation="vertical">
 
+            <!-- Ultra-slim 44dp toolbar -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="44dp"
                 android:background="@color/bg_surface"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingHorizontal="8dp">
+                android:paddingStart="4dp"
+                android:paddingEnd="10dp">
 
-                <com.google.android.material.button.MaterialButton
+                <ImageButton
                     android:id="@+id/btnWebBack"
-                    style="@style/Widget.Material3.Button.TextButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="10dp"
-                    android:text="กลับ"
-                    android:textColor="@color/ink_primary"
-                    android:textSize="13sp" />
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="กลับ"
+                    android:padding="9dp"
+                    android:src="@drawable/ic_arrow_back" />
 
-                <com.google.android.material.button.MaterialButton
+                <ImageButton
                     android:id="@+id/btnWebReload"
-                    style="@style/Widget.Material3.Button.TextButton"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minWidth="0dp"
-                    android:paddingHorizontal="10dp"
-                    android:text="รีโหลด"
-                    android:textColor="@color/ink_primary"
-                    android:textSize="13sp" />
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:contentDescription="รีโหลด"
+                    android:padding="10dp"
+                    android:src="@drawable/ic_refresh" />
 
-                <View
+                <!-- Inline live sync indicator (zero extra vertical height!) -->
+                <LinearLayout
+                    android:id="@+id/layoutInlineSync"
                     android:layout_width="0dp"
-                    android:layout_height="0dp"
-                    android:layout_weight="1" />
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="6dp"
+                    android:visibility="invisible">
+
+                    <View
+                        android:id="@+id/viewInlineSyncDot"
+                        android:layout_width="6dp"
+                        android:layout_height="6dp"
+                        android:background="@drawable/dot_status" />
+
+                    <TextView
+                        android:id="@+id/tvInlineSync"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="5dp"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="@color/brand_submit"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnWebCapture"
-                    style="@style/Widget.Material3.Button.TextButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
+                    android:layout_height="32dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
                     android:minWidth="0dp"
-                    android:paddingHorizontal="10dp"
+                    android:minHeight="0dp"
+                    android:paddingHorizontal="12dp"
                     android:text="แคปจอ"
-                    android:textColor="@color/brand_submit"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
+                    android:textColor="#FFFFFF"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    app:backgroundTint="@color/brand_primary"
+                    app:cornerRadius="8dp"
+                    app:elevation="0dp"
+                    app:icon="@drawable/ic_camera"
+                    app:iconGravity="textStart"
+                    app:iconPadding="5dp"
+                    app:iconSize="14dp"
+                    app:iconTint="#FFFFFF" />
             </LinearLayout>
 
             <View
@@ -488,17 +173,363 @@
                 android:id="@+id/webProgressBar"
                 style="?android:attr/progressBarStyleHorizontal"
                 android:layout_width="match_parent"
-                android:layout_height="3dp"
+                android:layout_height="2dp"
                 android:max="100"
                 android:progressTint="@color/brand_submit"
                 android:visibility="gone" />
 
-            <org.mozilla.geckoview.GeckoView
-                android:id="@+id/geckoView"
+            <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="1" />
+                android:layout_weight="1">
+
+                <org.mozilla.geckoview.GeckoView
+                    android:id="@+id/geckoView"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
+
+                <!-- Shutter flash overlay when capturing screenshot -->
+                <View
+                    android:id="@+id/viewShutterFlash"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:alpha="0"
+                    android:background="#FFFFFF"
+                    android:clickable="false"
+                    android:focusable="false"
+                    android:visibility="gone" />
+            </FrameLayout>
         </LinearLayout>
+
+        <!-- TOP LAYER: PUSH TAB (Opaque white, covers AppSheet when active) -->
+        <FrameLayout
+            android:id="@+id/panelPush"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/bg_canvas"
+            android:clickable="true"
+            android:focusable="true">
+
+            <!-- SUB-VIEW A: IDLE / HOME (Paste + Queue + History) -->
+            <ScrollView
+                android:id="@+id/viewHome"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:fillViewport="true">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <!-- Flat Primary Action Area -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/btnPaste"
+                            android:layout_width="match_parent"
+                            android:layout_height="48dp"
+                            android:insetTop="0dp"
+                            android:insetBottom="0dp"
+                            android:text="วางข้อมูลจาก Clipboard"
+                            android:textColor="#FFFFFF"
+                            android:textSize="14sp"
+                            android:textStyle="bold"
+                            app:backgroundTint="@color/brand_primary"
+                            app:cornerRadius="10dp"
+                            app:elevation="0dp" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:background="@color/border_hairline" />
+
+                    <!-- Active / Failed Queue Section -->
+                    <LinearLayout
+                        android:id="@+id/sectionQueue"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="16dp"
+                            android:paddingTop="14dp"
+                            android:paddingBottom="6dp">
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="กำลังดำเนินการ"
+                                android:textColor="@color/ink_muted"
+                                android:textSize="12sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/tvQueueCount"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:textColor="@color/ink_muted"
+                                android:textSize="12sp" />
+                        </LinearLayout>
+
+                        <LinearLayout
+                            android:id="@+id/containerQueueList"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical" />
+
+                        <View
+                            android:layout_width="match_parent"
+                            android:layout_height="1dp"
+                            android:background="@color/border_hairline" />
+                    </LinearLayout>
+
+                    <!-- History Section -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="16dp"
+                        android:paddingTop="14dp"
+                        android:paddingBottom="6dp">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="ประวัติการส่งล่าสุด"
+                            android:textColor="@color/ink_muted"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvHistoryCount"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/ink_muted"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:id="@+id/containerHistoryList"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingBottom="24dp" />
+                </LinearLayout>
+            </ScrollView>
+
+            <!-- SUB-VIEW B: PREVIEW & VERIFY (Typographic header + Underline tabs + Sticky bottom bar) -->
+            <LinearLayout
+                android:id="@+id/viewPreview"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@color/bg_canvas"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <!-- Store Header (Pinned cleanly above scrollable list) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="10dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tvStoreSubhead"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:textColor="@color/ink_muted"
+                            android:textSize="12sp" />
+
+                        <TextView
+                            android:id="@+id/btnClearTop"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:paddingHorizontal="6dp"
+                            android:paddingVertical="4dp"
+                            android:text="ล้าง"
+                            android:textColor="@color/semantic_err"
+                            android:textSize="12.5sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvStoreTitle"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:letterSpacing="-0.02"
+                        android:textColor="@color/ink_primary"
+                        android:textSize="19sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvStoreMeta"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:textColor="@color/ink_muted"
+                        android:textSize="12sp" />
+
+                    <!-- Single-line typographic summary -->
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginTop="10dp"
+                        android:background="@color/border_subtle" />
+
+                    <TextView
+                        android:id="@+id/tvSummaryLine"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:textColor="@color/ink_secondary"
+                        android:textSize="12.5sp" />
+
+                    <!-- Quiet inline warning notice -->
+                    <LinearLayout
+                        android:id="@+id/layoutWarning"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:background="@drawable/bg_notice_subtle"
+                        android:gravity="top"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="8dp"
+                        android:visibility="gone">
+
+                        <View
+                            android:layout_width="6dp"
+                            android:layout_height="6dp"
+                            android:layout_marginTop="5dp"
+                            android:background="@drawable/dot_status"
+                            android:backgroundTint="@color/semantic_warn_dot" />
+
+                        <TextView
+                            android:id="@+id/tvWarning"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="8dp"
+                            android:layout_weight="1"
+                            android:lineSpacingMultiplier="1.25"
+                            android:textColor="@color/semantic_warn"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/border_hairline" />
+
+                <!-- Native Underline Filter TabLayout -->
+                <com.google.android.material.tabs.TabLayout
+                    android:id="@+id/tabFilter"
+                    android:layout_width="match_parent"
+                    android:layout_height="40dp"
+                    android:background="@color/bg_surface"
+                    app:tabGravity="start"
+                    app:tabIndicatorColor="@color/ink_primary"
+                    app:tabIndicatorFullWidth="false"
+                    app:tabIndicatorHeight="2dp"
+                    app:tabMode="scrollable"
+                    app:tabPaddingEnd="14dp"
+                    app:tabPaddingStart="14dp"
+                    app:tabSelectedTextColor="@color/ink_primary"
+                    app:tabTextAppearance="@style/TextAppearance.Material3.LabelMedium"
+                    app:tabTextColor="@color/ink_muted" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/border_hairline" />
+
+                <!-- Scrollable SKU Rows -->
+                <ScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:fillViewport="true">
+
+                    <LinearLayout
+                        android:id="@+id/containerSkuList"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="16dp"
+                        android:paddingBottom="16dp" />
+                </ScrollView>
+
+                <!-- Sticky Bottom Action Bar (Always reachable with 1 thumb!) -->
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:background="@color/border_hairline" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@color/bg_surface"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="16dp"
+                    android:paddingVertical="10dp">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnClearBottom"
+                        style="@style/Widget.Material3.Button.TextButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="44dp"
+                        android:layout_marginEnd="10dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="72dp"
+                        android:text="ยกเลิก"
+                        android:textColor="@color/ink_secondary"
+                        android:textSize="13.5sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnSend"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_weight="1"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:text="ส่งเข้า AppSheet"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        app:backgroundTint="@color/brand_submit"
+                        app:cornerRadius="10dp"
+                        app:elevation="0dp" />
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
     </FrameLayout>
 
     <View
@@ -506,14 +537,16 @@
         android:layout_height="1dp"
         android:background="@color/border_hairline" />
 
+    <!-- Flat Bottom Navigation -->
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/bottomNav"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="56dp"
         android:background="@color/bg_surface"
         app:elevation="0dp"
         app:itemActiveIndicatorStyle="@null"
-        app:itemIconTint="@color/ink_primary"
-        app:itemTextColor="@color/ink_primary"
+        app:itemIconTint="@color/nav_item_color"
+        app:itemTextColor="@color/nav_item_color"
+        app:labelVisibilityMode="labeled"
         app:menu="@menu/bottom_nav_menu" />
 </LinearLayout>

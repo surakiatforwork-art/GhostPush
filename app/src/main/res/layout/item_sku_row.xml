@@ -24,15 +24,14 @@
                 android:ellipsize="end"
                 android:maxLines="2"
                 android:textColor="@color/ink_primary"
-                android:textSize="13sp"
-                android:textStyle="normal" />
+                android:textSize="13sp" />
 
             <TextView
                 android:id="@+id/tvSkuStatus"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:textSize="11sp" />
+                android:textSize="11.5sp" />
         </LinearLayout>
 
         <TextView
@@ -40,17 +39,13 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="12dp"
-            android:background="@drawable/bg_pill"
+            android:gravity="end"
             android:minWidth="44dp"
-            android:gravity="center"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="3dp"
-            android:textSize="12sp"
-            android:textStyle="bold" />
+            android:textSize="13sp" />
     </LinearLayout>
 
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:background="@color/border_hairline" />
+        android:background="@color/border_subtle" />
 </LinearLayout>

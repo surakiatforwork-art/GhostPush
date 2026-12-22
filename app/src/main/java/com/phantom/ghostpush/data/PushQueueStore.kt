@@ -89,6 +89,14 @@ class PushQueueStore(context: Context) {
         save(fixed)
     }
 
+    @Synchronized
+    fun retryAllFailed() {
+        val fixed = list().map { j ->
+            if (j.status == QueueStatus.FAILED) j.copy(status = QueueStatus.PENDING, lastError = "") else j
+        }
+        save(fixed)
+    }
+
     private fun save(jobs: List<QueuedPushJob>) {
         val arr = JSONArray()
         for (j in jobs) {

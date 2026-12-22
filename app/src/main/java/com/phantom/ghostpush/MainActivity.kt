@@ -4,7 +4,9 @@ import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -12,10 +14,11 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.view.LayoutInflater
 import android.view.View
+import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -23,10 +26,10 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomnavigation.BottomNavigationView
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.chip.Chip
-import com.google.android.material.chip.ChipGroup
+import com.google.android.material.snackbar.Snackbar
+import com.google.android.material.tabs.TabLayout
 import com.phantom.ghostpush.bridge.AppSheetBridge
 import com.phantom.ghostpush.bridge.BridgeStatus
 import com.phantom.ghostpush.bridge.NativeMessageDelegateImpl
@@ -86,31 +89,40 @@ class MainActivity : AppCompatActivity() {
     private lateinit var geckoSession: GeckoSession
     private lateinit var geckoView: GeckoView
     private lateinit var webProgressBar: ProgressBar
+    private lateinit var viewShutterFlash: View
 
+    private lateinit var contentFrame: View
+    private lateinit var viewStatusDot: View
     private lateinit var tvStatusBadge: TextView
-    private lateinit var tvSubStatus: TextView
+    private lateinit var btnMoreMenu: ImageButton
     private lateinit var panelPush: View
     private lateinit var panelAppSheet: View
-    private lateinit var cardPreview: MaterialCardView
-    private lateinit var tvStoreAccount: TextView
-    private lateinit var tvStoreDate: TextView
+    private lateinit var viewHome: View
+    private lateinit var viewPreview: View
+
+    // Preview views
+    private lateinit var tvStoreSubhead: TextView
     private lateinit var tvStoreTitle: TextView
     private lateinit var tvStoreMeta: TextView
     private lateinit var tvSummaryLine: TextView
+    private lateinit var layoutWarning: View
     private lateinit var tvWarning: TextView
-    private lateinit var chipGroupFilter: ChipGroup
-    private lateinit var chipOrders: Chip
-    private lateinit var chipAll: Chip
-    private lateinit var chipAvailable: Chip
-    private lateinit var chipAbsent: Chip
+    private lateinit var tabFilter: TabLayout
     private lateinit var containerSkuList: LinearLayout
     private lateinit var btnSend: MaterialButton
-    private lateinit var tvResult: TextView
-    private lateinit var cardQueue: MaterialCardView
-    private lateinit var tvQueueHeader: TextView
-    private lateinit var tvQueueBody: TextView
-    private lateinit var btnRetryQueue: MaterialButton
-    private lateinit var tvHistory: TextView
+
+    // Queue & History views
+    private lateinit var sectionQueue: View
+    private lateinit var tvQueueCount: TextView
+    private lateinit var containerQueueList: LinearLayout
+    private lateinit var tvHistoryCount: TextView
+    private lateinit var containerHistoryList: LinearLayout
+
+    // AppSheet toolbar inline sync
+    private lateinit var layoutInlineSync: View
+    private lateinit var viewInlineSyncDot: View
+    private lateinit var tvInlineSync: TextView
+
     private lateinit var bottomNav: BottomNavigationView
 
     private var bridgeStatus = BridgeStatus()
@@ -118,6 +130,7 @@ class MainActivity : AppCompatActivity() {
     private var currentGps: String = ""
     private var currentGpsSource: String = ""
     private var pendingDeepLink: PendingDeepLink? = null
+    private var selectedFilterIdx: Int = 0 // 0=orders, 1=all, 2=available, 3=absent
     @Volatile
     private var queueWorkerRunning = false
 
@@ -194,7 +207,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        // Android 10+ requires window focus to read ClipboardManager for fallback Deep Links
         if (hasFocus && pendingDeepLink != null) {
             val dl = pendingDeepLink
             pendingDeepLink = null
@@ -227,7 +239,6 @@ class MainActivity : AppCompatActivity() {
         if (dl.text != null) {
             consumeDeepLink(dl)
         } else {
-            // Fallback mode from CVS: text is in Clipboard, wait for window focus to read it cleanly
             pendingDeepLink = dl
             if (hasWindowFocus()) {
                 pendingDeepLink = null
@@ -239,7 +250,7 @@ class MainActivity : AppCompatActivity() {
     private fun consumeDeepLink(dl: PendingDeepLink) {
         val text = dl.text ?: readClipboardText()
         if (text.isBlank()) {
-            showResult("รับ Deep Link แล้ว แต่ไม่พบข้อความรายงานใน Clipboard", R.color.semantic_warn)
+            showSnackbar("รับ Deep Link แล้ว แต่ไม่พบข้อความใน Clipboard")
             return
         }
         if (cacheRepo.skuNameCount == 0) {
@@ -258,7 +269,7 @@ class MainActivity : AppCompatActivity() {
                         saveToSession = true
                     )
                 } catch (e: Exception) {
-                    showResult("โหลดฐานข้อมูล SKU ไม่สำเร็จ: ${e.message}", R.color.semantic_err)
+                    showSnackbar("โหลดฐานข้อมูล SKU ไม่สำเร็จ: ${e.message}")
                 }
             }
             return
@@ -276,32 +287,45 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun bindViews() {
+        contentFrame = findViewById(R.id.contentFrame)
+        viewStatusDot = findViewById(R.id.viewStatusDot)
         tvStatusBadge = findViewById(R.id.tvStatusBadge)
-        tvSubStatus = findViewById(R.id.tvSubStatus)
+        btnMoreMenu = findViewById(R.id.btnMoreMenu)
         panelPush = findViewById(R.id.panelPush)
         panelAppSheet = findViewById(R.id.panelAppSheet)
-        cardPreview = findViewById(R.id.cardPreview)
-        tvStoreAccount = findViewById(R.id.tvStoreAccount)
-        tvStoreDate = findViewById(R.id.tvStoreDate)
+        viewHome = findViewById(R.id.viewHome)
+        viewPreview = findViewById(R.id.viewPreview)
+
+        tvStoreSubhead = findViewById(R.id.tvStoreSubhead)
         tvStoreTitle = findViewById(R.id.tvStoreTitle)
         tvStoreMeta = findViewById(R.id.tvStoreMeta)
         tvSummaryLine = findViewById(R.id.tvSummaryLine)
+        layoutWarning = findViewById(R.id.layoutWarning)
         tvWarning = findViewById(R.id.tvWarning)
-        chipGroupFilter = findViewById(R.id.chipGroupFilter)
-        chipOrders = findViewById(R.id.chipOrders)
-        chipAll = findViewById(R.id.chipAll)
-        chipAvailable = findViewById(R.id.chipAvailable)
-        chipAbsent = findViewById(R.id.chipAbsent)
+        tabFilter = findViewById(R.id.tabFilter)
         containerSkuList = findViewById(R.id.containerSkuList)
         btnSend = findViewById(R.id.btnSend)
-        tvResult = findViewById(R.id.tvResult)
-        cardQueue = findViewById(R.id.cardQueue)
-        tvQueueHeader = findViewById(R.id.tvQueueHeader)
-        tvQueueBody = findViewById(R.id.tvQueueBody)
-        btnRetryQueue = findViewById(R.id.btnRetryQueue)
-        tvHistory = findViewById(R.id.tvHistory)
+
+        sectionQueue = findViewById(R.id.sectionQueue)
+        tvQueueCount = findViewById(R.id.tvQueueCount)
+        containerQueueList = findViewById(R.id.containerQueueList)
+        tvHistoryCount = findViewById(R.id.tvHistoryCount)
+        containerHistoryList = findViewById(R.id.containerHistoryList)
+
+        layoutInlineSync = findViewById(R.id.layoutInlineSync)
+        viewInlineSyncDot = findViewById(R.id.viewInlineSyncDot)
+        tvInlineSync = findViewById(R.id.tvInlineSync)
+
         bottomNav = findViewById(R.id.bottomNav)
         webProgressBar = findViewById(R.id.webProgressBar)
+        viewShutterFlash = findViewById(R.id.viewShutterFlash)
+
+        // Initialize the 4 underline filter tabs
+        tabFilter.removeAllTabs()
+        tabFilter.addTab(tabFilter.newTab().setText("สั่งเพิ่ม"))
+        tabFilter.addTab(tabFilter.newTab().setText("ทั้งหมด"))
+        tabFilter.addTab(tabFilter.newTab().setText("มีสินค้า"))
+        tabFilter.addTab(tabFilter.newTab().setText("ไม่มี"))
     }
 
     private fun setupGeckoView() {
@@ -329,7 +353,6 @@ class MainActivity : AppCompatActivity() {
 
         geckoSession = GeckoSession(sessionSettings)
 
-        // Persist last AppSheet URL & handle OAuth / in-app redirects smoothly
         geckoSession.navigationDelegate = object : GeckoSession.NavigationDelegate {
             override fun onLocationChange(
                 session: GeckoSession,
@@ -353,13 +376,11 @@ class MainActivity : AppCompatActivity() {
                 session: GeckoSession,
                 uri: String
             ): GeckoResult<GeckoSession> {
-                // Keep OAuth / target=_blank popups inside the same persistent session
                 session.loadUri(uri)
                 return GeckoResult.fromValue(null)
             }
         }
 
-        // Native dialogs for JS alert/confirm/select dropdowns so AppSheet touch UX works reliably
         geckoSession.promptDelegate = object : GeckoSession.PromptDelegate {
             override fun onAlertPrompt(
                 session: GeckoSession,
@@ -418,11 +439,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Auto-recover if Android kills or crashes GeckoView's background tab process
         geckoSession.contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onCrash(session: GeckoSession) {
                 runOnUiThread {
-                    toast("กำลังกู้คืนหน้า AppSheet...")
+                    showSnackbar("กำลังกู้คืนหน้า AppSheet...")
                     val url = sessionStore.lastAppSheetUrl.ifBlank { APPSHEET_URL }
                     session.open(runtime)
                     session.loadUri(url)
@@ -438,7 +458,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Smooth top progress bar for AppSheet tab
         geckoSession.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onProgressChange(session: GeckoSession, progress: Int) {
                 runOnUiThread {
@@ -452,7 +471,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Allow persistent storage & standard web permissions inside AppSheet
         geckoSession.permissionDelegate = object : GeckoSession.PermissionDelegate {
             override fun onContentPermissionRequest(
                 session: GeckoSession,
@@ -469,17 +487,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupActions() {
+        // Keep panelAppSheet ALWAYS VISIBLE underneath panelPush so GeckoView never detaches!
         bottomNav.setOnItemSelectedListener { item ->
             when (item.itemId) {
                 R.id.nav_push -> {
                     panelPush.visibility = View.VISIBLE
-                    panelAppSheet.visibility = View.GONE
                     sessionStore.lastTabIsAppSheet = false
                     true
                 }
                 R.id.nav_appsheet -> {
                     panelPush.visibility = View.GONE
-                    panelAppSheet.visibility = View.VISIBLE
                     sessionStore.lastTabIsAppSheet = true
                     true
                 }
@@ -487,148 +504,179 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        findViewById<MaterialButton>(R.id.btnWebBack).setOnClickListener {
-            geckoSession.goBack()
+        btnMoreMenu.setOnClickListener { anchor ->
+            val popup = PopupMenu(this, anchor)
+            val installed = AppUpdater.installedVersion(this)
+            popup.menu.add(0, 1, 0, "อัปเดตฐานข้อมูล (${cacheRepo.locationCount} ร้าน)")
+            popup.menu.add(0, 2, 1, "ตรวจอัปเดต (v$installed)")
+            popup.setOnMenuItemClickListener { mi ->
+                when (mi.itemId) {
+                    1 -> { refreshCache(silent = false); true }
+                    2 -> { checkForUpdates(silent = false); true }
+                    else -> false
+                }
+            }
+            popup.show()
         }
-        findViewById<MaterialButton>(R.id.btnWebReload).setOnClickListener {
-            geckoSession.reload()
-            toast("กำลังรีโหลดหน้า AppSheet")
+
+        findViewById<ImageButton>(R.id.btnWebBack).setOnClickListener {
+            lifecycleScope.launch {
+                val closedOverlay = bridge.closePreview()
+                if (!closedOverlay) {
+                    geckoSession.goBack()
+                }
+            }
+        }
+        findViewById<ImageButton>(R.id.btnWebReload).setOnClickListener {
+            lifecycleScope.launch {
+                bridge.closePreview()
+                geckoSession.reload()
+                showSnackbar("กำลังรีโหลดหน้า AppSheet")
+            }
         }
         findViewById<MaterialButton>(R.id.btnWebCapture).setOnClickListener {
             captureAppSheetOnly()
         }
-        findViewById<MaterialButton>(R.id.btnRefreshCache).setOnClickListener {
-            refreshCache(silent = false)
-        }
-        findViewById<MaterialButton>(R.id.btnCheckUpdate).setOnClickListener {
-            checkForUpdates(silent = false)
-        }
+
         findViewById<MaterialButton>(R.id.btnPaste).setOnClickListener {
             pasteAndParse()
         }
-        btnSend.setOnClickListener {
-            confirmAndSendCurrentReport()
-        }
-        findViewById<MaterialButton>(R.id.btnClearTop).setOnClickListener {
+        findViewById<View>(R.id.btnClearTop).setOnClickListener {
             clearCurrentReport(showToast = true)
         }
         findViewById<MaterialButton>(R.id.btnClearBottom).setOnClickListener {
             clearCurrentReport(showToast = true)
         }
-        btnRetryQueue.setOnClickListener {
-            queueStore.list()
-                .filter { it.status == QueueStatus.FAILED }
-                .forEach { queueStore.updateStatus(it.idService, QueueStatus.PENDING, "") }
-            renderQueue()
-            processQueueIfIdle()
+        btnSend.setOnClickListener {
+            confirmBeforeSend()
         }
-        chipGroupFilter.setOnCheckedStateChangeListener { _, _ ->
-            currentReport?.let { renderSkuReviewList(it) }
-        }
+
+        tabFilter.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
+            override fun onTabSelected(tab: TabLayout.Tab?) {
+                selectedFilterIdx = tab?.position ?: 0
+                currentReport?.let { renderSkuReviewList(it) }
+            }
+            override fun onTabUnselected(tab: TabLayout.Tab?) {}
+            override fun onTabReselected(tab: TabLayout.Tab?) {}
+        })
     }
 
     private fun updateStatusHeader() {
         val hasToken = bridgeStatus.hasSyncToken || sessionStore.savedSyncToken.isNotEmpty()
         val ready = bridgeStatus.hasSchema && hasToken
-        tvStatusBadge.text = when {
-            ready -> "พร้อมส่ง"
-            bridgeStatus.hasSchema -> "รอ Sync"
-            else -> "รอเชื่อมต่อ"
-        }
-        val colorRes = when {
-            ready -> R.color.semantic_ok
-            bridgeStatus.hasSchema -> R.color.semantic_warn
-            else -> R.color.ink_secondary
-        }
-        tvStatusBadge.setTextColor(ContextCompat.getColor(this, colorRes))
+        val district = bridgeStatus.sessionUserLogin
 
-        val schemaText = if (bridgeStatus.hasSchema) "${bridgeStatus.columnCount} ช่อง" else "ยังไม่เชื่อมต่อ"
-        tvSubStatus.text = "AppSheet: $schemaText  ·  ฐานพิกัด ${cacheRepo.locationCount} ร้าน"
+        val dotColor: Int
+        val label: String
+        when {
+            ready -> {
+                dotColor = R.color.semantic_ok
+                label = if (district.isNotEmpty()) district else "พร้อมส่ง"
+            }
+            bridgeStatus.hasSchema -> {
+                dotColor = R.color.semantic_warn_dot
+                label = "กำลังเชื่อมต่อ"
+            }
+            else -> {
+                dotColor = R.color.semantic_err
+                label = "ยังไม่ล็อกอิน"
+            }
+        }
+        viewStatusDot.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, dotColor))
+        tvStatusBadge.text = label
     }
 
     private fun refreshCache(silent: Boolean) {
         lifecycleScope.launch {
             try {
-                if (!silent) showResult("กำลังอัปเดตฐานข้อมูลพิกัดและ SKU...", R.color.ink_secondary)
-                val res = cacheRepo.refreshFromGoogleSheets()
+                if (!silent) showSnackbar("กำลังอัปเดตฐานข้อมูล...")
+                cacheRepo.refreshFromGoogleSheets()
                 updateStatusHeader()
                 if (!silent) {
-                    val srcTag = if (res.mappingFromRemote) "GitHub" else "ในเครื่อง"
-                    showResult(
-                        "อัปเดตเรียบร้อย: พิกัด ${res.locationCount} ร้าน · SKU ${res.skuNameCount} · Mapping ${res.mappingRowCount} ($srcTag)",
-                        R.color.semantic_ok
-                    )
+                    showSnackbar("อัปเดตแล้ว (${cacheRepo.locationCount} ร้าน · ${cacheRepo.skuNameCount} SKU)")
                 }
             } catch (e: Exception) {
-                showResult("อัปเดตไม่สำเร็จ: ${e.message}", R.color.semantic_err)
+                if (!silent) showSnackbar("อัปเดตฐานข้อมูลไม่สำเร็จ: ${e.message}")
             }
         }
     }
 
     private fun readClipboardText(): String {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        return cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim().orEmpty()
+        val clip = cm.primaryClip ?: return ""
+        if (clip.itemCount == 0) return ""
+        return clip.getItemAt(0).coerceToText(this)?.toString().orEmpty().trim()
     }
 
-    private fun clearCurrentReport(showToast: Boolean = true) {
+    private fun clearCurrentReport(showToast: Boolean) {
         currentReport = null
         currentGps = ""
         currentGpsSource = ""
         sessionStore.clearDraft()
         containerSkuList.removeAllViews()
-        cardPreview.visibility = View.GONE
-        if (showToast) {
-            tvResult.visibility = View.GONE
-            toast("ล้างข้อมูลที่แสดงอยู่แล้ว")
-        }
+        viewPreview.visibility = View.GONE
+        viewHome.visibility = View.VISIBLE
+        if (showToast) showSnackbar("ล้างข้อมูลแล้ว")
     }
 
-    private fun confirmAndSendCurrentReport() {
+    private fun confirmBeforeSend() {
         val report = currentReport ?: return
-        val gps = currentGps
-        if (gps.isEmpty()) {
-            showResult("ไม่มีพิกัด GPS สำหรับร้านนี้", R.color.semantic_err)
+        if (currentGps.isEmpty()) {
+            showSnackbar("ไม่มีพิกัด GPS สำหรับร้านนี้")
             return
         }
-        val dupNote = if (historyStore.wasSentToday(report.isoDate, report.account, report.rawBranch)) {
-            "\n\nคำเตือน: ร้านนี้เคยส่งสำเร็จแล้วในวันที่ ${report.isoDate}"
-        } else ""
+        val sheet = BottomSheetDialog(this)
+        val view = layoutInflater.inflate(R.layout.bottom_sheet_confirm, null)
+        sheet.setContentView(view)
 
-        val skippedNote = if (report.hasBlockingUnmappedOrders) {
-            val items = report.unmappedLines
+        view.findViewById<TextView>(R.id.tvConfirmBranch).text =
+            "${report.rawBranch} ${report.shopName}".trim()
+        view.findViewById<TextView>(R.id.tvConfirmAccountDate).text =
+            "${report.account} · ${report.isoDate}"
+        view.findViewById<TextView>(R.id.tvConfirmOrders).text =
+            "${report.positiveOrderCount} รายการ (${report.totalOrderPieces} ชิ้น)"
+        view.findViewById<TextView>(R.id.tvConfirmGps).text =
+            "$currentGps ($currentGpsSource)"
+
+        val warnings = mutableListOf<String>()
+        if (report.hasBlockingUnmappedOrders) {
+            val names = report.unmappedLines
                 .filter { it.section == "order" && (it.rawValue.toIntOrNull() ?: 0) > 0 }
-                .joinToString("\n• ", prefix = "• ") { "${it.rawLabel} (${it.rawValue} ชิ้น)" }
-            "\n\nรายการที่ยังไม่มีช่องใน AppSheet (จะถูกข้าม):\n$items"
-        } else ""
-
-        val msg = buildString {
-            appendLine("ร้าน: ${report.account} ${report.rawBranch} ${report.shopName}".trim())
-            appendLine("วันที่: ${report.isoDate}")
-            appendLine("พิกัด: $gps")
-            appendLine("มีสินค้า: ${report.availableCount} รายการ")
-            append("สั่งเพิ่ม: ${report.positiveOrderCount} รายการ (${report.totalOrderPieces} ชิ้น)")
-            append(skippedNote)
-            append(dupNote)
+                .joinToString(", ") { "${it.rawLabel} (${it.rawValue})" }
+            warnings.add("* ข้ามสินค้าที่ยังไม่มีช่องใน AppSheet: $names")
+        } else if (report.unmappedLines.isNotEmpty()) {
+            warnings.add("* ข้าม ${report.unmappedLines.size} สินค้าที่ยังไม่มีช่องใน AppSheet (ยอดสั่ง 0)")
+        }
+        if (historyStore.wasSentToday(report.isoDate, report.account, report.rawBranch)) {
+            warnings.add("* ร้านนี้เคยส่งสำเร็จแล้วในวันที่ ${report.isoDate}")
         }
 
-        AlertDialog.Builder(this)
-            .setTitle("ยืนยันส่งข้อมูลเข้า AppSheet")
-            .setMessage(msg)
-            .setPositiveButton("ยืนยันส่งข้อมูล") { _, _ ->
-                sendCurrentReport()
-            }
-            .setNegativeButton("ยกเลิก", null)
-            .show()
+        val tvConfirmWarn = view.findViewById<TextView>(R.id.tvConfirmWarning)
+        if (warnings.isNotEmpty()) {
+            tvConfirmWarn.visibility = View.VISIBLE
+            tvConfirmWarn.text = warnings.joinToString("\n")
+        } else {
+            tvConfirmWarn.visibility = View.GONE
+        }
+
+        view.findViewById<MaterialButton>(R.id.btnSheetCancel).setOnClickListener {
+            sheet.dismiss()
+        }
+        view.findViewById<MaterialButton>(R.id.btnSheetConfirm).setOnClickListener {
+            sheet.dismiss()
+            sendCurrentReport()
+        }
+        sheet.show()
     }
 
     private fun pasteAndParse() {
         val text = readClipboardText()
         if (text.isEmpty()) {
-            showResult("Clipboard ว่างอยู่ กรุณาคัดลอกรายงานร้านก่อน", R.color.semantic_warn)
+            showSnackbar("Clipboard ว่างอยู่ กรุณาคัดลอกรายงานร้านก่อน")
             return
         }
         if (cacheRepo.skuNameCount == 0) {
-            showResult("ยังไม่มีฐานข้อมูล SKU กรุณากด 'อัปเดตฐานข้อมูล' ก่อน", R.color.semantic_warn)
+            showSnackbar("ยังไม่มีฐานข้อมูล SKU กรุณาอัปเดตฐานข้อมูลจากเมนู ⋮")
             return
         }
         parseAndRenderReport(
@@ -691,27 +739,25 @@ class MainActivity : AppCompatActivity() {
                 )
             }
 
-            tvStoreAccount.text = report.account
-            tvStoreDate.text = report.isoDate
+            tvStoreSubhead.text = "${report.account} · ${report.isoDate}"
             tvStoreTitle.text = "${report.rawBranch} ${report.shopName}".trim()
             tvStoreMeta.text = buildString {
                 if (report.storeType.isNotEmpty()) append("${report.storeType} · ")
-                append("${report.locationMode}\n")
-                append("พิกัด: ${gps.ifEmpty { "ไม่พบพิกัด" }} ($gpsSrc)")
+                append("${report.locationMode} · ")
+                append(if (gps.isNotEmpty()) "พิกัดพร้อม ($gpsSrc)" else "ไม่พบพิกัด")
             }
             tvSummaryLine.text =
-                "มีสินค้า ${report.availableCount}  ·  สั่งเพิ่ม ${report.positiveOrderCount} รายการ (${report.totalOrderPieces} ชิ้น)"
+                "มีสินค้า ${report.availableCount}   |   สั่งเพิ่ม ${report.positiveOrderCount} รายการ   |   รวม ${report.totalOrderPieces} ชิ้น"
 
             val allKeys = (report.skuChecks.keys + report.orderQuantities.keys).toSet()
             val absentCount = allKeys.count { report.skuChecks[it] != true }
-            chipOrders.text = "สั่งเพิ่ม (${report.positiveOrderCount})"
-            chipAll.text = "ทั้งหมด (${allKeys.size})"
-            chipAvailable.text = "มีสินค้า (${report.availableCount})"
-            chipAbsent.text = "ไม่มี ($absentCount)"
+            tabFilter.getTabAt(0)?.text = "สั่งเพิ่ม ${report.positiveOrderCount}"
+            tabFilter.getTabAt(1)?.text = "ทั้งหมด ${allKeys.size}"
+            tabFilter.getTabAt(2)?.text = "มีสินค้า ${report.availableCount}"
+            tabFilter.getTabAt(3)?.text = "ไม่มี $absentCount"
 
-            if (report.positiveOrderCount > 0) chipOrders.isChecked = true
-            else chipAll.isChecked = true
-
+            selectedFilterIdx = if (report.positiveOrderCount > 0) 0 else 1
+            tabFilter.getTabAt(selectedFilterIdx)?.select()
             renderSkuReviewList(report)
 
             val warnings = mutableListOf<String>()
@@ -720,43 +766,43 @@ class MainActivity : AppCompatActivity() {
                 val names = report.unmappedLines
                     .filter { it.section == "order" && (it.rawValue.toIntOrNull() ?: 0) > 0 }
                     .joinToString(", ") { "${it.rawLabel} (${it.rawValue} ชิ้น)" }
-                warnings.add("สินค้าที่ยังไม่มีช่องใน AppSheet (จะถูกข้ามเมื่อส่ง): $names")
+                warnings.add("ข้ามสินค้าที่ยังไม่มีช่องใน AppSheet: $names")
             } else if (report.unmappedLines.isNotEmpty()) {
                 val names = report.unmappedLines.joinToString(", ") { it.rawLabel }
-                warnings.add("ข้ามสินค้าที่ยังไม่มีในระบบ (ยอดสั่ง 0): $names")
+                warnings.add("ข้าม ${report.unmappedLines.size} สินค้าที่ยังไม่มีช่องใน AppSheet (สั่ง 0): $names")
             }
             if (historyStore.wasSentToday(report.isoDate, report.account, report.rawBranch)) {
                 warnings.add("ร้านนี้เคยส่งสำเร็จแล้วในวันที่ ${report.isoDate}")
             }
 
             if (warnings.isNotEmpty()) {
-                tvWarning.visibility = View.VISIBLE
+                layoutWarning.visibility = View.VISIBLE
                 tvWarning.text = warnings.joinToString("\n")
             } else {
-                tvWarning.visibility = View.GONE
+                layoutWarning.visibility = View.GONE
             }
 
             btnSend.isEnabled = gps.isNotEmpty()
-            btnSend.text = "ส่งข้อมูลเข้า AppSheet"
-            cardPreview.visibility = View.VISIBLE
-            tvResult.visibility = View.GONE
+            btnSend.text = "ส่งเข้า AppSheet"
+            viewHome.visibility = View.GONE
+            viewPreview.visibility = View.VISIBLE
         } catch (e: Exception) {
-            cardPreview.visibility = View.GONE
-            showResult("ไม่สามารถอ่านข้อมูลได้: ${e.message}", R.color.semantic_err)
+            viewPreview.visibility = View.GONE
+            viewHome.visibility = View.VISIBLE
+            showSnackbar("อ่านข้อมูลไม่สำเร็จ: ${e.message}")
         }
     }
 
     private fun renderSkuReviewList(report: ParsedStoreReport) {
         containerSkuList.removeAllViews()
         val allIds = (report.skuChecks.keys + report.orderQuantities.keys).toList()
-        val checkedId = chipGroupFilter.checkedChipId
         val filtered = allIds.filter { id ->
             val avail = report.skuChecks[id] == true
             val qty = report.orderQuantities[id] ?: 0
-            when (checkedId) {
-                R.id.chipOrders -> qty > 0
-                R.id.chipAvailable -> avail
-                R.id.chipAbsent -> !avail
+            when (selectedFilterIdx) {
+                0 -> qty > 0
+                2 -> avail
+                3 -> !avail
                 else -> true
             }
         }
@@ -765,8 +811,8 @@ class MainActivity : AppCompatActivity() {
             val empty = TextView(this).apply {
                 text = "ไม่มีรายการในตัวกรองนี้"
                 setTextColor(ContextCompat.getColor(this@MainActivity, R.color.ink_muted))
-                textSize = 12f
-                setPadding(4, 12, 4, 12)
+                textSize = 12.5f
+                setPadding(0, 24, 0, 24)
             }
             containerSkuList.addView(empty)
             return
@@ -774,8 +820,9 @@ class MainActivity : AppCompatActivity() {
 
         val inflater = LayoutInflater.from(this)
         val colorOk = ContextCompat.getColor(this, R.color.semantic_ok)
-        val colorMuted = ContextCompat.getColor(this, R.color.ink_muted)
-        val colorPrimary = ContextCompat.getColor(this, R.color.ink_primary)
+        val colorFaint = ContextCompat.getColor(this, R.color.ink_faint)
+        val colorBrand = ContextCompat.getColor(this, R.color.brand_submit)
+        val colorDisabled = ContextCompat.getColor(this, R.color.ink_disabled)
 
         for (id in filtered) {
             val row = inflater.inflate(R.layout.item_sku_row, containerSkuList, false)
@@ -787,9 +834,16 @@ class MainActivity : AppCompatActivity() {
             val qty = report.orderQuantities[id] ?: 0
             tvName.text = report.skuDisplayNames[id] ?: id
             tvStatus.text = if (avail) "มีสินค้า" else "ไม่เคยมีสินค้าชนิดนี้ขาย"
-            tvStatus.setTextColor(if (avail) colorOk else colorMuted)
-            tvQty.text = if (qty > 0) "$qty ชิ้น" else "0"
-            tvQty.setTextColor(if (qty > 0) colorPrimary else colorMuted)
+            tvStatus.setTextColor(if (avail) colorOk else colorFaint)
+            if (qty > 0) {
+                tvQty.text = "$qty ชิ้น"
+                tvQty.setTextColor(colorBrand)
+                tvQty.setTypeface(null, Typeface.BOLD)
+            } else {
+                tvQty.text = "—"
+                tvQty.setTextColor(colorDisabled)
+                tvQty.setTypeface(null, Typeface.NORMAL)
+            }
 
             containerSkuList.addView(row)
         }
@@ -799,7 +853,7 @@ class MainActivity : AppCompatActivity() {
         val report = currentReport ?: return
         val gps = currentGps
         if (gps.isEmpty()) {
-            showResult("ไม่มีพิกัด GPS สำหรับร้านนี้", R.color.semantic_err)
+            showSnackbar("ไม่มีพิกัด GPS สำหรับร้านนี้")
             return
         }
         btnSend.isEnabled = false
@@ -867,23 +921,20 @@ class MainActivity : AppCompatActivity() {
                 clearCurrentReport(showToast = false)
                 renderQueue()
 
-                // Insert optimistic row into AppSheet local table and open Detail immediately for screenshot!
+                // Open zero-reload Detail overlay immediately inside GeckoView and switch to AppSheet tab!
                 val previewRes = runCatching { bridge.previewRow(built.row, lockedIdService) }.getOrNull()
                 if (previewRes?.optBoolean("ok", false) == true) {
                     bottomNav.selectedItemId = R.id.nav_appsheet
-                    toast("แสดงหน้ารายละเอียดแล้ว แคปจอได้ทันที — กำลังส่งขึ้นเซิร์ฟเวอร์เบื้องหลัง")
+                    showSnackbar("เปิดหน้า Detail แล้ว — กำลังส่งเบื้องหลัง")
                 } else {
-                    showResult(
-                        "เข้าคิวส่งเบื้องหลังแล้ว · ${report.rawBranch} ${report.shopName} (กำลังส่งขึ้น AppSheet)",
-                        R.color.ink_secondary
-                    )
+                    showSnackbar("เข้าคิวส่งเบื้องหลังแล้ว · ${report.rawBranch} ${report.shopName}")
                 }
 
                 processQueueIfIdle()
             } catch (e: Exception) {
-                showResult("เตรียมข้อมูลไม่สำเร็จ: ${e.message}", R.color.semantic_err)
+                showSnackbar("เตรียมข้อมูลไม่สำเร็จ: ${e.message}")
             } finally {
-                btnSend.text = "ส่งข้อมูลเข้า AppSheet"
+                btnSend.text = "ส่งเข้า AppSheet"
                 btnSend.isEnabled = true
             }
         }
@@ -894,6 +945,7 @@ class MainActivity : AppCompatActivity() {
         val pendingJobs = queueStore.list().filter { it.status == QueueStatus.PENDING }
         if (pendingJobs.isEmpty()) {
             PushForegroundService.stop(this)
+            updateInlineSyncBar(null)
             return
         }
         queueWorkerRunning = true
@@ -904,13 +956,14 @@ class MainActivity : AppCompatActivity() {
                     val next = queueStore.list().firstOrNull { it.status == QueueStatus.PENDING } ?: break
                     val total = queueStore.list().count { it.status != QueueStatus.FAILED }
                     queueStore.updateStatus(next.idService, QueueStatus.SENDING, "", incrementAttempt = true)
-                    renderQueue()
+                    renderQueue(activeElapsedSec = 0)
+                    updateInlineSyncBar("กำลังส่ง · 0 วิ", isDone = false)
 
                     val t0 = System.currentTimeMillis()
                     PushForegroundService.startOrUpdate(
                         this@MainActivity,
-                        "Ghost Push · กำลังส่งข้อมูล",
-                        "${next.account} ${next.branch} ${next.shopName} (รอคิว $total ร้าน)"
+                        "Ghost Push · กำลังส่ง",
+                        "${next.account} ${next.branch} ${next.shopName} (คิว $total ร้าน)"
                     )
 
                     val tickJob = lifecycleScope.launch {
@@ -923,6 +976,7 @@ class MainActivity : AppCompatActivity() {
                                 "${next.account} ${next.branch} ${next.shopName}"
                             )
                             renderQueue(activeElapsedSec = sec)
+                            updateInlineSyncBar("กำลังส่ง · ${sec} วิ", isDone = false)
                         }
                     }
 
@@ -952,10 +1006,8 @@ class MainActivity : AppCompatActivity() {
                                 )
                             )
                             val secStr = String.format(Locale.US, "%.1f", elapsed / 1000.0)
-                            showResult(
-                                "บันทึกสำเร็จ · ${next.branch} ${next.shopName} (${next.matchedSkus} SKU, ${secStr} วิ)",
-                                R.color.semantic_ok
-                            )
+                            updateInlineSyncBar("บันทึกแล้ว (${secStr} วิ)", isDone = true)
+                            showSnackbar("บันทึก ${next.branch} ${next.shopName} สำเร็จ (${secStr} วิ)")
                             PushForegroundService.showAlert(
                                 this@MainActivity,
                                 "ส่งข้อมูลสำเร็จ",
@@ -964,9 +1016,15 @@ class MainActivity : AppCompatActivity() {
                         } else {
                             val err = "HTTP ${res.optInt("httpStatus")}: ${res.optString("errorDescription")}"
                             queueStore.updateStatus(next.idService, QueueStatus.FAILED, err)
+                            updateInlineSyncBar(null)
+                            showSnackbar("ส่ง ${next.branch} ไม่สำเร็จ", "ส่งซ้ำ") {
+                                queueStore.retryAllFailed()
+                                renderQueue()
+                                processQueueIfIdle()
+                            }
                             PushForegroundService.showAlert(
                                 this@MainActivity,
-                                "ส่งข้อมูลไม่สำเร็จ — แตะเพื่อส่งซ้ำ",
+                                "ส่งไม่สำเร็จ — แตะเพื่อส่งซ้ำ",
                                 "${next.branch} ${next.shopName}: $err"
                             )
                         }
@@ -974,14 +1032,20 @@ class MainActivity : AppCompatActivity() {
                         tickJob.cancel()
                         val isTimeout = e is TimeoutCancellationException || e.message == "TIMEOUT_SUBMIT"
                         val errMsg = if (isTimeout) {
-                            "หมดเวลารอ 5 นาที (กรุณาเช็ก Sync ใน AppSheet ก่อนกดส่งซ้ำ)"
+                            "หมดเวลารอ 5 นาที (เช็ก Sync ใน AppSheet ก่อนส่งซ้ำ)"
                         } else {
                             e.message ?: "เกิดข้อผิดพลาด"
                         }
                         queueStore.updateStatus(next.idService, QueueStatus.FAILED, errMsg)
+                        updateInlineSyncBar(null)
+                        showSnackbar("ส่ง ${next.branch} ไม่สำเร็จ", "ส่งซ้ำ") {
+                            queueStore.retryAllFailed()
+                            renderQueue()
+                            processQueueIfIdle()
+                        }
                         PushForegroundService.showAlert(
                             this@MainActivity,
-                            "ส่งข้อมูลไม่สำเร็จ — แตะเพื่อตรวจสอบ",
+                            "ส่งไม่สำเร็จ — แตะเพื่อตรวจสอบ",
                             "${next.branch} ${next.shopName}: $errMsg"
                         )
                     } finally {
@@ -994,58 +1058,141 @@ class MainActivity : AppCompatActivity() {
                 queueWorkerRunning = false
                 PushForegroundService.stop(this@MainActivity)
                 renderQueue()
+                lifecycleScope.launch {
+                    delay(4000L)
+                    if (!queueWorkerRunning) updateInlineSyncBar(null)
+                }
             }
         }
+    }
+
+    private fun updateInlineSyncBar(text: String?, isDone: Boolean = false) {
+        if (text.isNullOrEmpty()) {
+            layoutInlineSync.visibility = View.INVISIBLE
+            return
+        }
+        layoutInlineSync.visibility = View.VISIBLE
+        tvInlineSync.text = text
+        val colorRes = if (isDone) R.color.semantic_ok else R.color.brand_submit
+        val color = ContextCompat.getColor(this, colorRes)
+        tvInlineSync.setTextColor(color)
+        viewInlineSyncDot.backgroundTintList = ColorStateList.valueOf(color)
     }
 
     private fun renderQueue(activeElapsedSec: Long? = null) {
         val jobs = queueStore.list()
         if (jobs.isEmpty()) {
-            cardQueue.visibility = View.GONE
+            sectionQueue.visibility = View.GONE
+            containerQueueList.removeAllViews()
             return
         }
-        cardQueue.visibility = View.VISIBLE
-        val hasFailed = jobs.any { it.status == QueueStatus.FAILED }
-        btnRetryQueue.visibility = if (hasFailed) View.VISIBLE else View.GONE
-        tvQueueHeader.text = "คิวส่งข้อมูลเบื้องหลัง (${jobs.size} ร้าน)"
-        tvQueueBody.text = jobs.joinToString("\n") { j ->
-            val st = when (j.status) {
-                QueueStatus.SENDING -> if (activeElapsedSec != null) "กำลังส่ง (${activeElapsedSec} วิ)" else "กำลังส่ง..."
-                QueueStatus.PENDING -> "รอคิวส่ง"
-                QueueStatus.FAILED -> "ไม่สำเร็จ: ${j.lastError}"
-            }
-            "${j.account} ${j.branch} ${j.shopName} · $st"
-        }
-    }
+        sectionQueue.visibility = View.VISIBLE
+        tvQueueCount.text = "${jobs.size}"
+        containerQueueList.removeAllViews()
 
-    private fun showResult(message: String, colorRes: Int) {
-        tvResult.visibility = View.VISIBLE
-        tvResult.text = message
-        tvResult.setTextColor(ContextCompat.getColor(this, colorRes))
+        val inflater = LayoutInflater.from(this)
+        val colorBrand = ContextCompat.getColor(this, R.color.brand_submit)
+        val colorErr = ContextCompat.getColor(this, R.color.semantic_err)
+        val colorMuted = ContextCompat.getColor(this, R.color.ink_muted)
+
+        for (j in jobs) {
+            val row = inflater.inflate(R.layout.item_queue_row, containerQueueList, false)
+            val tvTitle = row.findViewById<TextView>(R.id.tvQueueTitle)
+            val tvSub = row.findViewById<TextView>(R.id.tvQueueSub)
+            val btnAction = row.findViewById<TextView>(R.id.btnQueueAction)
+            val pb = row.findViewById<ProgressBar>(R.id.pbQueueRow)
+
+            tvTitle.text = "${j.branch} ${j.shopName}".trim()
+            when (j.status) {
+                QueueStatus.SENDING -> {
+                    val secText = if (activeElapsedSec != null) "กำลังส่ง ${activeElapsedSec} วิ" else "กำลังส่ง..."
+                    tvSub.text = "${j.account} · $secText"
+                    tvSub.setTextColor(colorMuted)
+                    pb.visibility = View.VISIBLE
+                    btnAction.visibility = View.VISIBLE
+                    btnAction.text = "เปิดหน้าแคป"
+                    btnAction.setTextColor(colorBrand)
+                    btnAction.background = null
+                    btnAction.setOnClickListener {
+                        bottomNav.selectedItemId = R.id.nav_appsheet
+                    }
+                }
+                QueueStatus.PENDING -> {
+                    tvSub.text = "${j.account} · รอคิวส่ง"
+                    tvSub.setTextColor(colorMuted)
+                    pb.visibility = View.GONE
+                    btnAction.visibility = View.GONE
+                }
+                QueueStatus.FAILED -> {
+                    tvSub.text = "${j.account} · ส่งไม่สำเร็จ (${j.lastError})"
+                    tvSub.setTextColor(colorErr)
+                    pb.visibility = View.GONE
+                    btnAction.visibility = View.VISIBLE
+                    btnAction.text = "ส่งซ้ำ"
+                    btnAction.setTextColor(colorErr)
+                    btnAction.setBackgroundResource(R.drawable.bg_retry_outline)
+                    btnAction.setOnClickListener {
+                        queueStore.retryAllFailed()
+                        renderQueue()
+                        processQueueIfIdle()
+                    }
+                }
+            }
+            containerQueueList.addView(row)
+        }
     }
 
     private fun renderHistory() {
-        val records = historyStore.list().take(10)
+        val records = historyStore.list().take(15)
+        containerHistoryList.removeAllViews()
+        tvHistoryCount.text = if (records.isEmpty()) "" else "${records.size} ร้าน"
+
         if (records.isEmpty()) {
-            tvHistory.text = "ยังไม่มีรายการ"
+            val empty = TextView(this).apply {
+                text = "ยังไม่มีรายการ"
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.ink_faint))
+                textSize = 13f
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+            }
+            containerHistoryList.addView(empty)
             return
         }
+
+        val inflater = LayoutInflater.from(this)
         val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
-        tvHistory.text = records.joinToString("\n") { r ->
-            val state = if (r.success) "สำเร็จ" else "ไม่สำเร็จ"
-            "${fmt.format(Date(r.timestampMs))}  ·  ${r.account} ${r.branch} ${r.shopName}  ·  $state (${r.elapsedMs} ms)"
+        val colorOk = ContextCompat.getColor(this, R.color.semantic_ok)
+        val colorErr = ContextCompat.getColor(this, R.color.semantic_err)
+
+        for (r in records) {
+            val row = inflater.inflate(R.layout.item_history_row, containerHistoryList, false)
+            val tvTitle = row.findViewById<TextView>(R.id.tvHistoryTitle)
+            val tvSub = row.findViewById<TextView>(R.id.tvHistorySub)
+            val tvState = row.findViewById<TextView>(R.id.tvHistoryState)
+
+            tvTitle.text = "${r.branch} ${r.shopName}".trim()
+            tvSub.text = "${r.account} · ${r.matchedSkus} SKU · ${fmt.format(Date(r.timestampMs))}"
+            tvState.text = if (r.success) "สำเร็จ" else "ไม่สำเร็จ"
+            tvState.setTextColor(if (r.success) colorOk else colorErr)
+            containerHistoryList.addView(row)
         }
     }
 
     private fun captureAppSheetOnly() {
-        if (panelAppSheet.visibility != View.VISIBLE) {
-            toast("กรุณาเปิดแท็บ AppSheet ก่อน")
+        if (panelPush.visibility == View.VISIBLE) {
+            showSnackbar("กรุณาเปิดแท็บ AppSheet ก่อน")
             return
         }
+        // Subtle shutter flash feedback
+        viewShutterFlash.visibility = View.VISIBLE
+        viewShutterFlash.alpha = 0.7f
+        viewShutterFlash.animate().alpha(0f).setDuration(240L).withEndAction {
+            viewShutterFlash.visibility = View.GONE
+        }.start()
+
         geckoView.capturePixels().accept(
             { bitmap ->
                 if (bitmap == null) {
-                    runOnUiThread { toast("แคปจอไม่สำเร็จ") }
+                    runOnUiThread { showSnackbar("แคปจอไม่สำเร็จ") }
                     return@accept
                 }
                 try {
@@ -1053,15 +1200,15 @@ class MainActivity : AppCompatActivity() {
                     val name = "appsheet_$stamp.png"
                     val saved = saveBitmapToGallery(bitmap, name)
                     runOnUiThread {
-                        if (saved) toast("บันทึกรูปแล้ว: Pictures/GhostPush/$name")
-                        else toast("บันทึกรูปไม่สำเร็จ")
+                        if (saved) showSnackbar("บันทึกภาพแล้ว · Pictures/GhostPush")
+                        else showSnackbar("บันทึกรูปไม่สำเร็จ")
                     }
                 } catch (e: Exception) {
-                    runOnUiThread { toast("แคปจอผิดพลาด: ${e.message}") }
+                    runOnUiThread { showSnackbar("แคปจอผิดพลาด: ${e.message}") }
                 }
             },
             { err ->
-                runOnUiThread { toast("แคปจอไม่สำเร็จ: ${err?.message ?: err}") }
+                runOnUiThread { showSnackbar("แคปจอไม่สำเร็จ: ${err?.message ?: err}") }
             }
         )
     }
@@ -1091,15 +1238,15 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val installed = AppUpdater.installedVersion(this@MainActivity)
-                if (!silent) showResult("กำลังตรวจสอบอัปเดต (ปัจจุบัน v$installed)...", R.color.ink_secondary)
+                if (!silent) showSnackbar("กำลังตรวจอัปเดต (v$installed)...")
                 val release = AppUpdater.checkLatest(this@MainActivity)
                 if (release == null) {
-                    if (!silent) showResult("ใช้งานเวอร์ชันล่าสุดแล้ว (v$installed)", R.color.semantic_ok)
+                    if (!silent) showSnackbar("กำลังใช้เวอร์ชันล่าสุด v$installed")
                     return@launch
                 }
                 showUpdateDialog(release, installed)
             } catch (e: Exception) {
-                if (!silent) showResult("ตรวจสอบอัปเดตไม่สำเร็จ: ${e.message}", R.color.semantic_err)
+                if (!silent) showSnackbar("ตรวจอัปเดตไม่สำเร็จ: ${e.message}")
             }
         }
     }
@@ -1127,27 +1274,33 @@ class MainActivity : AppCompatActivity() {
     private fun downloadAndInstallUpdate(release: AppRelease) {
         lifecycleScope.launch {
             try {
-                showResult("กำลังดาวน์โหลด Ghost Push v${release.version}... (0%)", R.color.ink_secondary)
+                showSnackbar("กำลังดาวน์โหลด v${release.version}...")
                 val apk = AppUpdater.downloadAndVerify(this@MainActivity, release) { pct ->
-                    runOnUiThread {
-                        showResult("กำลังดาวน์โหลด Ghost Push v${release.version}... ($pct%)", R.color.ink_secondary)
+                    if (pct % 25 == 0) {
+                        runOnUiThread { showSnackbar("กำลังดาวน์โหลด v${release.version}... ($pct%)") }
                     }
                 }
-                showResult("ดาวน์โหลดและตรวจสอบ SHA-256 สำเร็จ กำลังเปิดตัวติดตั้ง...", R.color.semantic_ok)
                 val launched = AppUpdater.launchInstaller(this@MainActivity, apk)
                 if (!launched) {
-                    showResult(
-                        "กรุณาเปิดสิทธิ์ 'อนุญาตให้ติดตั้งแอปจากแหล่งนี้' แล้วกด 'ตรวจอัปเดต' อีกครั้ง",
-                        R.color.semantic_warn
-                    )
+                    showSnackbar("กรุณาเปิดสิทธิ์ติดตั้งแอปจากแหล่งนี้ แล้วกดตรวจอัปเดตอีกครั้ง")
                 }
             } catch (e: Exception) {
-                showResult("อัปเดตไม่สำเร็จ: ${e.message}", R.color.semantic_err)
+                showSnackbar("อัปเดตไม่สำเร็จ: ${e.message}")
             }
         }
     }
 
-    private fun toast(msg: String) {
-        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    private fun showSnackbar(message: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
+        val sb = Snackbar.make(contentFrame, message, Snackbar.LENGTH_SHORT)
+            .setBackgroundTint(ContextCompat.getColor(this, R.color.snackbar_bg))
+            .setTextColor(ContextCompat.getColor(this, R.color.bg_surface))
+        if (!actionLabel.isNullOrEmpty() && onAction != null) {
+            sb.setAction(actionLabel) { onAction() }
+                .setActionTextColor(ContextCompat.getColor(this, R.color.snackbar_action))
+                .duration = Snackbar.LENGTH_LONG
+        }
+        sb.show()
     }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }

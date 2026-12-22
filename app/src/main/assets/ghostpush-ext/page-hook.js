@@ -53,6 +53,18 @@
     } catch (_) {}
   }
 
+  function readSessionUserLogin(model) {
+    try {
+      const settingsTbl = Array.isArray(model?.Tables)
+        ? model.Tables.find((x) => x && x.Name === "_Per User Settings")
+        : null;
+      const firstRow = settingsTbl?.Rows?.[0];
+      const u = firstRow && (firstRow["User Login"] || firstRow["user login"] || firstRow["User"]);
+      if (u && String(u).trim()) return String(u).trim().toUpperCase();
+    } catch (_) {}
+    return "";
+  }
+
   function emitStatus(force = false) {
     scanOnceForToken();
     const model = window.AppModel;
@@ -60,7 +72,8 @@
     const hasSchema = Boolean(model?.appTemplate?._schemasByTableName?.["raw data push"]?._allBaseTableAttributes?.length);
     const colCount = hasSchema ? model.appTemplate._schemasByTableName["raw data push"]._allBaseTableAttributes.length : 0;
     const appVersion = String(capturedAppVersion || state?.AppTemplate?.Version || model?.localState?.appTemplateVersion || "");
-    const key = `${hasSchema}|${Boolean(capturedSyncToken)}|${colCount}|${appVersion}`;
+    const userLogin = readSessionUserLogin(model);
+    const key = `${hasSchema}|${Boolean(capturedSyncToken)}|${colCount}|${appVersion}|${userLogin}`;
     if (!force && key === lastEmittedKey) return;
     lastEmittedKey = key;
 
@@ -73,7 +86,8 @@
         hasSyncToken: Boolean(capturedSyncToken),
         syncToken: capturedSyncToken || "",
         appVersion,
-        columnCount: colCount
+        columnCount: colCount,
+        sessionUserLogin: userLogin
       }
     }, location.origin);
 
@@ -295,21 +309,143 @@
     };
   }
 
-  function findDetailViewName(model) {
+  const THAI_MONTHS = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+
+  function formatThaiDateDisplay(raw) {
+    const s = String(raw || "").trim();
+    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s);
+    if (!m) return s;
+    const mo = parseInt(m[1], 10);
+    const dy = parseInt(m[2], 10);
+    const yr = parseInt(m[3], 10);
+    if (mo >= 1 && mo <= 12) return `${dy} ${THAI_MONTHS[mo - 1]} ${yr}`;
+    return s;
+  }
+
+  function formatTimestampDisplay(raw) {
+    const s = String(raw || "").trim();
+    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}:\d{2}:\d{2})/.exec(s);
+    if (!m) return s;
+    const mo = parseInt(m[1], 10);
+    const dy = parseInt(m[2], 10);
+    return `${dy}/${mo}/${m[3]} ${m[4]}`;
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function closeDetailOverlay() {
+    const existing = document.getElementById("ghostpush-detail-overlay");
+    if (existing) {
+      existing.remove();
+      return { closed: true };
+    }
+    return { closed: false };
+  }
+
+  function renderNativeLikeDetailOverlay(rowObj, schema) {
+    closeDetailOverlay();
+
+    // Clone live SmoothE logo from AppSheet header if available
+    let logoHtml = `<span style="display:inline-block;background:#166534;color:#fff;font-size:10px;font-weight:700;padding:3px 6px;border-radius:2px;letter-spacing:0.3px;">SMOOTH E</span>`;
     try {
-      const views = model?.appTemplate?._viewControlsByName || {};
-      for (const [key, v] of Object.entries(views)) {
-        const m = v?.model || v;
-        if (!m) continue;
-        const tbl = String(m.TableName || m.tableName || "").toUpperCase();
-        const type = String(m.ViewType || m.Type || m.ControlType || "").toLowerCase();
-        const name = String(m.Name || key || "");
-        if (tbl === "RAW DATA PUSH" && (type.includes("detail") || name.toLowerCase().includes("detail"))) {
-          return name;
-        }
+      const imgs = Array.from(document.querySelectorAll("header img, .AppHeader img, [class*='Header'] img, img"));
+      const logoImg = imgs.find((im) => im.src && (im.naturalWidth > 0 && im.naturalWidth < 400) && (im.height <= 48 || im.alt?.toLowerCase().includes("smooth") || im.className?.toLowerCase().includes("logo")));
+      if (logoImg && logoImg.src) {
+        logoHtml = `<img src="${escapeHtml(logoImg.src)}" style="height:22px;width:auto;object-fit:contain;display:block;" />`;
       }
     } catch (_) {}
-    return "RAW DATA PUSH_Detail";
+
+    const headerFields = [
+      { label: "Time stamp", value: formatTimestampDisplay(rowObj["Time stamp"]) },
+      { label: "Date and Time", value: formatThaiDateDisplay(rowObj["Date and Time"]) },
+      { label: "Store Type", value: rowObj["Store Type"] || "" },
+      { label: "เขต", value: rowObj["id account"] || "" },
+      { label: "Account", value: rowObj["account"] || "" },
+      { label: "ชื่อร้าน", value: rowObj["ชื่อร้าน"] || "" },
+      { label: "รหัสสาขา", value: rowObj["รหัสสาขา"] || "" }
+    ].filter((f) => String(f.value || "").trim().length > 0);
+
+    // Collect visible SKU OOS / ORDER fields in exact schema order
+    const skipNames = new Set([
+      "_RowNumber", "id service", "Time stamp", "Date and Time", "Store Type",
+      "id account", "account", "ชื่อร้าน", "รหัสสาขา", "LOCATION", "LOCATION2",
+      "หมายเหตุ", "ปัญหาที่พบ"
+    ]);
+    const skuFields = [];
+    const attrs = schema?._allBaseTableAttributes || [];
+    for (const a of attrs) {
+      const name = a?.model?.Name;
+      if (!name || skipNames.has(name)) continue;
+      if (name.includes("ราคา") || name.includes("ยอดรวม") || name.includes("รวมเงิน") || name.includes("TOTAL") || name.includes("Price")) continue;
+      const val = String(rowObj[name] ?? "").trim();
+      if (!val) continue;
+      const displayName = String(a?.model?.DisplayName || name).replace(/^"|"$/g, "");
+      const label = (displayName && !displayName.startsWith("=")) ? displayName : name;
+      skuFields.push({ label, value: val });
+    }
+
+    const overlay = document.createElement("div");
+    overlay.id = "ghostpush-detail-overlay";
+    overlay.style.cssText = [
+      "position:fixed",
+      "inset:0",
+      "z-index:2147483647",
+      "background:#FFFFFF",
+      "display:flex",
+      "flex-direction:column",
+      "font-family:Roboto,'Noto Sans Thai',-apple-system,BlinkMacSystemFont,sans-serif",
+      "color:#212121",
+      "-webkit-font-smoothing:antialiased"
+    ].join(";");
+
+    const headerRowsHtml = headerFields.map((f) => `
+      <div style="margin-bottom:14px;">
+        <div style="font-size:12px;color:#757575;line-height:1.35;">${escapeHtml(f.label)}</div>
+        <div style="font-size:19px;color:#212121;line-height:1.35;margin-top:2px;font-weight:400;">${escapeHtml(f.value)}</div>
+      </div>
+    `).join("");
+
+    const skuRowsHtml = skuFields.map((f) => `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;">
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:11.5px;color:#757575;line-height:1.35;word-break:break-word;">${escapeHtml(f.label)}</div>
+          <div style="font-size:18px;color:#212121;line-height:1.35;margin-top:2px;">${escapeHtml(f.value)}</div>
+        </div>
+        <div style="width:22px;height:22px;border-radius:999px;background:#616161;color:#FFFFFF;display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:15px;font-weight:700;line-height:1;">&#8250;</div>
+      </div>
+    `).join("");
+
+    overlay.innerHTML = `
+      <div style="height:52px;padding:0 12px;border-bottom:1px solid #E0E0E0;display:flex;align-items:center;justify-content:space-between;background:#FFFFFF;flex-shrink:0;">
+        <div style="display:flex;align-items:center;gap:14px;">
+          <button id="gp-overlay-back" type="button" style="border:none;background:transparent;padding:6px;margin:-6px;color:#424242;font-size:22px;line-height:1;cursor:pointer;">&#8592;</button>
+          <div>${logoHtml}</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:18px;color:#424242;">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+        </div>
+      </div>
+      <div style="flex:1;overflow-y:auto;padding:14px 16px 24px 16px;background:#FFFFFF;-webkit-overflow-scrolling:touch;">
+        ${headerRowsHtml}
+        ${skuRowsHtml}
+      </div>
+      <div style="height:52px;border-top:1px solid #E0E0E0;background:#FFFFFF;display:flex;flex-direction:column;align-items:center;justify-content:center;flex-shrink:0;color:#616161;">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg>
+        <div style="font-size:11px;margin-top:2px;">Smooth-e</div>
+      </div>
+    `;
+
+    document.body.appendChild(overlay);
+    const backBtn = overlay.querySelector("#gp-overlay-back");
+    if (backBtn) backBtn.addEventListener("click", () => closeDetailOverlay());
   }
 
   function insertLocalPreviewAndOpenDetail(payload) {
@@ -339,7 +475,7 @@
       rowObj[colName] = idx === 0 && !rowArr[idx] ? String(maxRowNum + 1) : String(rowArr[idx] ?? "");
     });
 
-    // Insert into RAW DATA PUSH AND any slice backed by RAW DATA PUSH
+    // Quietly update in-memory table WITHOUT touching location.hash (prevents AppSheet SPA reload!)
     const targetTables = (model.Tables || []).filter(
       (tbl) => tbl && Array.isArray(tbl.Rows) && (tbl.Name === "RAW DATA PUSH" || tbl.SliceSource === "RAW DATA PUSH")
     );
@@ -347,54 +483,14 @@
       const existingIdx = tbl.Rows.findIndex((r) => r && r["id service"] === idService);
       if (existingIdx >= 0) tbl.Rows[existingIdx] = rowObj;
       else tbl.Rows.push(rowObj);
-      // Also update key index map if AppSheet maintains one
       if (tbl._rowsByKey && typeof tbl._rowsByKey === "object") {
         tbl._rowsByKey[idService] = rowObj;
       }
     }
 
-    try {
-      if (typeof model.appTemplate?._cacheStore?.clear === "function") {
-        model.appTemplate._cacheStore.clear();
-      }
-      if (typeof schema._cacheStore?.clear === "function") {
-        schema._cacheStore.clear();
-      }
-    } catch (_) {}
-
-    const detailViewName = findDetailViewName(model);
-    const storeName = String(rowObj["ชื่อร้าน"] || "");
-    const deckHash = "#appName=SmoothEMCA-1285992&group=%5B%5D&page=deck&search=&sort=%5B%7B%22Column%22%3A%22Date+and+Time%22%2C%22Order%22%3A%22Descending%22%7D%5D&table=RAW+DATA+PUSH&view=RAW+DATA+PUSH+ORDER";
-    const detailHash = `#appName=SmoothEMCA-1285992&page=detail&row=${encodeURIComponent(idService)}&table=RAW+DATA+PUSH&view=${encodeURIComponent(detailViewName)}`;
-
-    const goDetail = () => {
-      location.hash = detailHash;
-      try { window.dispatchEvent(new HashChangeEvent("hashchange")); } catch (_) {}
-      // Verify Detail rendered; if still on deck list, click matching store row automatically
-      setTimeout(() => {
-        try {
-          const onDetail = document.querySelector(".SlideshowPage__line[data-testonly-column]");
-          const bodyTxt = document.body ? document.body.innerText : "";
-          if (onDetail && (!storeName || bodyTxt.includes(storeName))) return;
-          if (storeName) {
-            const items = Array.from(document.querySelectorAll(".DeckRow, [role='listitem'], .ListItem"));
-            const hit = items.find((el) => (el.innerText || "").includes(storeName));
-            if (hit) hit.click();
-          }
-        } catch (_) {}
-      }, 650);
-    };
-
-    // Always step through deck -> detail so AppSheet unmounts any previous Detail controller cleanly
-    if (location.hash.includes("page=detail")) {
-      location.hash = deckHash;
-      try { window.dispatchEvent(new HashChangeEvent("hashchange")); } catch (_) {}
-      setTimeout(goDetail, 220);
-    } else {
-      goDetail();
-    }
-
-    return { ok: true, idService, detailViewName, detailHash };
+    // Render instant, zero-reload, pixel-identical SmoothE MCA Detail view overlay
+    renderNativeLikeDetailOverlay(rowObj, schema);
+    return { ok: true, idService, mode: "overlay" };
   }
 
   window.addEventListener("message", async (ev) => {
@@ -419,6 +515,8 @@
         reply("contextReply", getLiveContext(msg.payload));
       } else if (msg.type === "previewRow") {
         reply("previewReply", insertLocalPreviewAndOpenDetail(msg.payload));
+      } else if (msg.type === "closePreview") {
+        reply("closePreviewReply", closeDetailOverlay());
       } else if (msg.type === "submitRow") {
         const res = await submitRow(msg.payload);
         reply("submitReply", res);

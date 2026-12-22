@@ -13,7 +13,8 @@ data class BridgeStatus(
     val hasSyncToken: Boolean = false,
     val syncToken: String = "",
     val appVersion: String = "",
-    val columnCount: Int = 0
+    val columnCount: Int = 0,
+    val sessionUserLogin: String = ""
 )
 
 class AppSheetBridge(
@@ -44,7 +45,8 @@ class AppSheetBridge(
                     hasSyncToken = p.optBoolean("hasSyncToken", false),
                     syncToken = p.optString("syncToken", ""),
                     appVersion = p.optString("appVersion", ""),
-                    columnCount = p.optInt("columnCount", 0)
+                    columnCount = p.optInt("columnCount", 0),
+                    sessionUserLogin = p.optString("sessionUserLogin", "")
                 )
             )
             return
@@ -84,6 +86,11 @@ class AppSheetBridge(
             throw IllegalStateException(resp.optString("error"))
         }
         return resp.optJSONObject("payload") ?: JSONObject().put("ok", false)
+    }
+
+    suspend fun closePreview(): Boolean {
+        val resp = runCatching { sendCommand("closePreview", null, timeoutMs = 3_000L) }.getOrNull()
+        return resp?.optJSONObject("payload")?.optBoolean("closed", false) == true
     }
 
     suspend fun submitRow(payload: JSONObject): JSONObject {
