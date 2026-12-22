@@ -1,0 +1,176 @@
+# account<TAB>skuId<TAB>verified AppSheet label (or !skip for an explicitly approved omission)
+7-ELEVEN	sme_foam_baby_face_2oz	SMOOTH E BABY FACE FOAM 2 OZ
+7-ELEVEN	sme_foam_green_baby_face_1_2oz	SMOOTH E BABY FACE FOAM 1.2 OZ
+7-ELEVEN	sme_baby_face_gel_1_5oz	SMOOTH E BABY FACE GEL 1.5 OZ
+7-ELEVEN	sme_white_foam_1oz	SMOOTH E WHITE BABY FACE FOAM 1 OZ
+7-ELEVEN	sme_green_foam_0_5oz	SMOOTH E BABY FACE FOAM 0.5 OZ
+7-ELEVEN	sme_cleansing_water_80ml	SMOOTH E MAKEUP CLEANSING WATER 80 ML
+7-ELEVEN	sme_green_cream_10g	SMOOTH E CREAM 10 GM
+7-ELEVEN	sme_plus_white	SMOOTH E CREAM PLUS WHITE 10 GM
+7-ELEVEN	sme_new_skin_liquid_plaster	SMOOTH E NEW SKIN LIQUID PLASTER 4ML
+7-ELEVEN	sme_acne_gel_7g	SMOOTH E ACNE HYDROGEL 7 G
+7-ELEVEN	sme_acne_gel_5g_sachet	SMOOTH E ACNE HYDROGEL PLUS 5 G
+7-ELEVEN	den_floss	DENTISTE DENTAL FLOSS 50 M
+7-ELEVEN	den_tube_50g	DENTISTE T/P TUBE 50 GM
+7-ELEVEN	den_travel_set	ชุด DENTISTE TRAVEL SET
+7-ELEVEN	den_tube_100g	DENTISTE T/P TUBE 100 GM
+7-ELEVEN	den_sensitive_100g	DENTISTE T/P SENSITIVE TUBE 100 GM
+7-ELEVEN	den_italy_3_action_80	ชุด DEN BLISTER PACK (ITALY+T.5GM)
+7-ELEVEN	den_oral_care_set	ชุดคู่ DENTISTE MIRROR+PICK
+7-ELEVEN	den_tube_set_90x90g	DENTISTE COUPLE PACK 2X90 G.+Tube 50
+7-ELEVEN	den_premium_care_50g	DENTISTE PREMIUM CARE T/P TUBE 50 G
+7-ELEVEN	den_brush_pack_3	DENTISTE ITALY TOOTHBRUSH PACK 3+3
+7-ELEVEN	den_mouth_spray	DENTISTE MOUTH SPRAY 3 ML
+7-ELEVEN	den_quality_max_45g	DENTISTE MAX
+7-ELEVEN	den_goodnight_pastel	แปรงสีฟันเดนทิสเต้กู้ดไนท์พาสเทล
+7-ELEVEN	den_floss_pick_40	DENTISTE DENTAL FLOSS PICK
+7-ELEVEN	den_sukiri_candy	SUKKIRI BY DENTISTE LOVE MINT 2S (3 SAC/PACK)
+7-ELEVEN	den_proskin_6_capsules	PRO SKIN 6 S
+7-ELEVEN	den_proskin_12_capsules	PRO SKIN 12 S
+7-ELEVEN	den_tube_set_160g_p3	DENTISTE T/P TUBE 160X3 GM
+7-ELEVEN	sme_acne_scar_5g_sachet	SMOOTH E ACNE SCAR SERUM 5 GM
+7-ELEVEN	den_valentine_100g	DENTISTE T/P VALENTINE EDITION 100 GM
+7-ELEVEN	sme_acne_sun_5g_sachet	SMOOTH E SUN ASTA WRINKLE 5 G
+7-ELEVEN	sme_white_cream_5g_sachet	SMOOTH E WHITE CREAM 5 GM
+7-ELEVEN	sme_white_baby_face_spot_clear_40ml	SMOOTH E WHITE BABYFACE SPOT CLEAR NON-IONIC FOAM 40 ml
+7-ELEVEN	sme_gold_cream_5g_sachet	SMOOTH E GOLD CREAM 5 GM
+7-ELEVEN	sme_green_foam_new	SMOOTH E BABY FACE HYDRATION NON 40 ML
+7-ELEVEN	den_advanced_care_new	แปรงสีฟันเดนทิสเต้แอดวานซ์แคร์
+7-ELEVEN	den_premium_natural_white_50g	ยาสีฟันเดนทิสเต้พรีเมี่ยม&แนทเชอรัลไวท์ 50 G
+7-ELEVEN	den_extra_strong_mint_100g	ยาสีฟันเดนทิสเต้เอ็กซ์ตร้าสตรองมินต์ 100 G
+7-ELEVEN	sme_gluta_b3_5g_sachet	SMOOTH E GLUTA B3 CELLULAR WHITE SERUM SACHET 5G
+7-ELEVEN	sme_hya_filler_serum_5g_sachet	SMOOTH E INTENSIVE 2.5 HYA LIFT FILLER SERUM SACHET 5G
+7-ELEVEN	sme_radiant_glow_30ml_sachet	SMOOTH E RADIENT GLOW THERAPIE SACHET 30ML
+7-ELEVEN	sme_sun_zero_feel_5g_new	SMOOTH E SUN ZEROFEEL SACHET 5 G
+7-ELEVEN	den_whitening_purple_100g_new	DENTISTE PURPLE TOOTHPASTE 100 G
+7-ELEVEN	den_whitening_purple_sachet_10g_new	DENTISTE PURPLE TOOTHPASTE SACHET 10 G
+7-ELEVEN	sme_baby_face_acne_5_detoxify_new	SMOOTH-E ACNE-5 FOAM 40 ML
+7-ELEVEN	sme_acne_cleansing_serum_80ml_new	SMOOTH E MICELLAR SERUM ACNE CLEANSING WATER 80 ML
+CJ MORE	cj_sme_baby_face_foam_2oz	SMOOTH E BABY FACE FOAM 2 OZ
+CJ MORE	cj_sme_baby_face_foam_1_2oz	SMOOTH E BABY FACE FOAM 1.2 OZ
+CJ MORE	cj_sme_baby_face_gel_3_3oz	SMOOTH E BABY FACE GEL 3.3 OZ
+CJ MORE	cj_sme_baby_face_gel_1_2oz	SMOOTH E BABY FACE GEL 1.5 OZ
+CJ MORE	cj_sme_wine_baby_face_foam_1oz	SMOOTH E WHITE BABY FACE FOAM 1 OZ
+CJ MORE	cj_sme_wine_baby_face_foam_2oz	SMOOTH E WHITE BABY FACE FOAM 2 OZ
+CJ MORE	cj_sme_makeup_cleansing_water_100ml	SMOOTH E MAKEUP CLEANSING WATER 100 ML
+CJ MORE	cj_sme_anti_melasma_white_foam_1oz	SMOOTH-E ANTI-MELASMA & WHITE FOAM 1 OZ
+CJ MORE	cj_sme_cream_40g	SMOOTH E CREAM 40 GM
+CJ MORE	cj_sme_cream_plus_white_10g	SMOOTH E CREAM PLUS WHITE 10 GM
+CJ MORE	cj_sme_wine_serum_0_4oz	SMOOTH E WHITE SERUM 0.4 OZ
+CJ MORE	@white12	SMOOTH-E WHITE BABYFACE CREAM 12 GM
+CJ MORE	cj_sme_cream_plus_white_30g	SMOOTH E CREAM PLUS WHITE 30 GM
+CJ MORE	cj_sme_cream_15g	SMOOTH E CREAM 15 GM
+CJ MORE	cj_sme_cream_7g	SMOOTH E CREAM 7 GM
+CJ MORE	cj_sme_cica_7g	SMOOTH E CICA 7 GM
+CJ MORE	cj_sme_acne_hydrogel_7g	SMOOTH E ACNE HYDROGEL 7 G
+CJ MORE	cj_sme_acne_hydrogel_plus_5g_sachet	SMOOTH E ACNE HYDROGEL PLUS 5 G
+CJ MORE	cj_sme_acne_hydrogel_plus_10g	SMOOTH E ACNE HYDROGEL PLUS 10 G
+CJ MORE	cj_sme_acne_clear_whitening_toner_150ml	SMOOTH E ACNE CLEAR WHITENING TONER 150 ML
+CJ MORE	@scar7	SMOOTH E ACNE SCAR SERUM 7 GM
+CJ MORE	cj_sme_gold_cream_30g	SMOOTH E GOLD CREAM 30 GM
+CJ MORE	cj_sme_gold_cream_12g	SMOOTH E GOLD CREAM 12 GM. (0.4 OZ.)
+CJ MORE	@acnegel4	SMOOTH E ACNE CLEANSING GEL 4 OZ
+CJ MORE	cj_sme_gold_foam_1_5oz	SMOOTH E GOLD FOAM 1.5 OZ
+CJ MORE	cj_sme_gold_24k_hydro_boost_serum_30ml	SMOOTH E GOLD 24K
+CJ MORE	cj_den_floss_50m	DENTISTE DENTAL FLOSS 50 M
+CJ MORE	cj_den_tube_50g	DENTISTE T/P TUBE 50 GM
+CJ MORE	cj_den_premium_care_tube_100g	DENTISTE PREMIUM CARE T/P TUBE 100 GM
+CJ MORE	cj_den_tube_100g	DENTISTE T/P TUBE 100 GM
+CJ MORE	cj_den_tube_160g	DENTISTE T/P TUBE 160 GM
+CJ MORE	cj_den_italy_brush_tube_5g_pack	ชุด DEN BLISTER PACK (ITALY+T.5GM)
+CJ MORE	cj_den_twin_90g_tube_50g_pack	DENTISTE COUPLE PACK 2X90 G.+Tube 50
+CJ MORE	cj_den_italy_toothbrush_pack_3	DENTISTE ITALY TOOTHBRUSH PACK 3 PCS
+CJ MORE	cj_den_extra_fresh_mouth_spray_3ml	DENTISTE MOUTH SPRAY 3 ML
+CJ MORE	@proskin12	PRO SKIN 12 S
+CJ MORE	cj_sme_acne_scar_serum_5g_sachet	SMOOTH E ACNE SCAR SERUM 5 GM
+CJ MORE	cj_sme_anti_wrinkle_sunscreen	SMOOTH E SUN ASTA WRINKLE 15 G
+CJ MORE	cj_sme_brightening_gold_sunscreen	SMOOTH E SUN ASTA WHITE 15 G
+CJ MORE	cj_sme_white_baby_face_spot_clear_foam_40ml_new	SMOOTH E WHITE BABYFACE SPOT CLEAR NON-IONIC FOAM 40 ml
+CJ MORE	cj_sme_baby_face_hydration_foam_40ml_new	SMOOTH E BABY FACE HYDRATION NON 40 ML
+CJ MORE	cj_sme_baby_face_hydration_foam_80ml_new	SMOOTH E BABYFACE HYDRATION FOAM 80 ML
+CJ MORE	cj_sme_white_baby_face_spot_clear_foam_80ml_new	SMOOTH E WHITE BABYFACE SPOTCLEAR 80 ML
+CJ MORE	cj_sme_baby_face_acne_5_detoxify_foam_30ml_new	SMOOTH E BABYFACE ACNE-5 DETOXIFY NON-IONIC FOAM 30 ML
+CJ MORE	cj_sme_retinol_sachet_5g_new	SMOOTH E RETINOL SACHET 5 GM
+CJ MORE	cj_sme_gluta_b3_cellular_bright_5g_new	SMOOTH E GLUTA B3 CELLULAR BRIGHT 5 GM
+CJ MORE	cj_sme_cream_5g_new	SMOOTH E CREAM SACHET 5 GM
+CJ MORE	cj_sme_intensive_hya_serum_5g_new	SMOOTH-E INTENSIVE 1.5 HYA LIFT FILLER WHITE SERUM 5 GM
+CJ MORE	cj_sme_sun_brightening_5g_new	SMOOTH E SUN BRIGHTENING OIL CONTROL 5 GM
+CJ MORE	cj_sme_white_baby_face_serum_5g_new	SMOOTH E WHITE-BABYFACE SERUM 5 GM
+CJ MORE	cj_sme_cc_cream_spf50_5g_new	SMOOTH E AGE DEFENSE WHITENING CC CREAM SPF 50+ PA++++ 5 GM
+CJ MORE	cj_den_extra_strong_mint_50g_new	DENTISTE EXTRA STRONG MINT TOOTHPASTE 50 G
+CJ MORE	cj_den_ultra_sensitive_45g_new	DENTISTE ULTRA SENSITIVE TOOTHPASTE 45 G
+CJ MORE	cj_den_premium_natural_white_50g_new	DENTISTE PREMIUM ANDNATURAL WHITE 50 G
+CJ MORE	cj_den_advanced_care_toothbrush_new	DENTISTE ADVANCED & PREMIUM T/B WITH BLISTER CARD
+CJ MORE	cj_den_goodnight_pastel_toothbrush_new	DENTISTE GOOD NIGHT PASTEL GLITTER TOOTHBRUSH FREE MAX FLUORIDE TUBE 10 G
+CJ MORE	cj_sme_acne_serum_5g_new	!skip
+CJ MORE	cj_sme_gentleman_acne_power_oil_clear_foam_40ml_new	!skip
+CJ MORE	cj_sme_gentleman_spot_pore_care_serum_5g_new	!skip
+CJ MORE	cj_sme_micellar_serum_acne_cleansing_water_80ml_new	!skip
+CJ MORE	cj_den_plus_white_italy_toothbrush	!skip
+CJ MORE	sku_muun1tx1_18x1k	!skip
+LAWSON	sme_foam_green_baby_face_1_2oz	SMOOTH E BABY FACE FOAM 1.2 OZ
+LAWSON	sme_green_foam_0_5oz	SMOOTH E BABY FACE FOAM 0.5 OZ
+LAWSON	sme_green_cream_10g	SMOOTH E CREAM 10 GM
+LAWSON	den_floss	DENTISTE DENTAL FLOSS 50 M
+LAWSON	den_tube_50g	DENTISTE T/P TUBE 50 GM
+LAWSON	den_travel_set	ชุด DENTISTE TRAVEL SET
+LAWSON	den_italy_3_action_80	ชุด DEN BLISTER PACK (ITALY+T.5GM)
+LAWSON	den_mouth_spray	DENTISTE MOUTH SPRAY 3 ML
+LAWSON	den_quality_max_45g	DENTISTE MAX
+LOTUS'S GO FRESH	sme_foam_baby_face_2oz	SMOOTH E BABY FACE FOAM 2 OZ
+LOTUS'S GO FRESH	sme_foam_green_baby_face_1_2oz	SMOOTH E BABY FACE FOAM 1.2 OZ
+LOTUS'S GO FRESH	sme_baby_face_gel_1_5oz	SMOOTH E BABY FACE GEL 1.5 OZ
+LOTUS'S GO FRESH	sme_white_foam_1oz	SMOOTH E WHITE BABY FACE FOAM 1 OZ
+LOTUS'S GO FRESH	sme_green_cream_10g	SMOOTH E CREAM 10 GM
+LOTUS'S GO FRESH	sme_acne_gel_5g_sachet	SMOOTH E ACNE HYDROGEL PLUS 5 G
+LOTUS'S GO FRESH	den_floss	DENTISTE DENTAL FLOSS 50 M
+LOTUS'S GO FRESH	den_tube_50g	DENTISTE T/P TUBE 50 GM
+LOTUS'S GO FRESH	den_tube_100g	DENTISTE T/P TUBE 100 GM
+LOTUS'S GO FRESH	den_italy_3_action_80	ชุด DEN BLISTER PACK (ITALY+T.5GM)
+LOTUS'S GO FRESH	den_mouth_spray	DENTISTE MOUTH SPRAY 3 ML
+LOTUS'S GO FRESH	den_quality_max_45g	DENTISTE MAX
+LOTUS'S GO FRESH	sme_acne_scar_5g_sachet	SMOOTH E ACNE SCAR SERUM 5 GM
+MINI BIG C	sme_foam_baby_face_2oz	SMOOTH E BABY FACE FOAM 2 OZ
+MINI BIG C	sme_foam_green_baby_face_1_2oz	SMOOTH E BABY FACE FOAM 1.2 OZ
+MINI BIG C	sme_baby_face_gel_1_5oz	SMOOTH E BABY FACE GEL 1.5 OZ
+MINI BIG C	sme_green_cream_10g	SMOOTH E CREAM 10 GM
+MINI BIG C	sme_acne_gel_5g_sachet	SMOOTH E ACNE HYDROGEL PLUS 5 G
+MINI BIG C	den_floss	DENTISTE DENTAL FLOSS 50 M
+MINI BIG C	den_tube_50g	DENTISTE T/P TUBE 50 GM
+MINI BIG C	den_travel_set	ชุด DENTISTE TRAVEL SET
+MINI BIG C	den_tube_100g	DENTISTE T/P TUBE 100 GM
+MINI BIG C	den_italy_3_action_80	ชุด DEN BLISTER PACK (ITALY+T.5GM)
+MINI BIG C	den_mouth_spray	DENTISTE MOUTH SPRAY 3 ML
+MINI BIG C	den_sukiri_candy	SUKKIRI BY DENTISTE LOVE MINT 2S (3 SAC/PACK)
+MINI BIG C	sme_white_baby_face_spot_clear_40ml	SMOOTH E WHITE BABYFACE SPOT CLEAR NON-IONIC FOAM 40 ml
+MINI BIG C	sme_green_foam_new	SMOOTH E BABY FACE HYDRATION NON 40 ML
+TOPS DAILY	sme_foam_baby_face_2oz	SMOOTH E BABY FACE FOAM 2 OZ
+TOPS DAILY	sme_foam_green_baby_face_1_2oz	SMOOTH E BABY FACE FOAM 1.2 OZ
+TOPS DAILY	sme_baby_face_gel_1_5oz	SMOOTH E BABY FACE GEL 1.5 OZ
+TOPS DAILY	sme_green_cream_10g	SMOOTH E CREAM 10 GM
+TOPS DAILY	sme_acne_gel_7g	SMOOTH E ACNE HYDROGEL 7 G
+TOPS DAILY	sme_acne_gel_5g_sachet	SMOOTH E ACNE HYDROGEL PLUS 5 G
+TOPS DAILY	den_tube_50g	DENTISTE T/P TUBE 50 GM
+TOPS DAILY	den_travel_set	ชุด DENTISTE TRAVEL SET
+TOPS DAILY	den_italy_3_action_80	ชุด DEN BLISTER PACK (ITALY+T.5GM)
+TOPS DAILY	den_premium_care_50g	DENTISTE PREMIUM CARE T/P TUBE 50 G
+TOPS DAILY	den_mouth_spray	DENTISTE MOUTH SPRAY 3 ML
+TOPS DAILY	sme_acne_scar_5g_sachet	SMOOTH E ACNE SCAR SERUM 5 GM
+TOPS DAILY	sme_white_baby_face_spot_clear_40ml	SMOOTH E WHITE BABYFACE SPOT CLEAR NON-IONIC FOAM 40 ml
+TOPS DAILY	sme_green_foam_new	SMOOTH E BABY FACE HYDRATION NON 40 ML
+TOPS DAILY	den_premium_natural_white_50g	DENTISTE T/P PREMIUM & NATURAL WHITE TUBE 50 GM
+TOPS DAILY	sku_mwu7i3iq_fzes2	SMOOTH E WHITE BABY FACE FOAM 4 OZ
+TOPS DAILY	sku_mvucbapw_zhljd	SMOOTH E WHITE-BABYFACE SERUM 5 GM
+JIFFY	sme_foam_green_baby_face_1_2oz	SMOOTH E BABY FACE FOAM 1.2 OZ
+JIFFY	sme_baby_face_gel_1_5oz	SMOOTH E BABY FACE GEL 1.5 OZ
+JIFFY	sme_green_foam_0_5oz	SMOOTH E BABY FACE FOAM 0.5 OZ
+JIFFY	sme_green_cream_10g	SMOOTH E CREAM 10 GM
+JIFFY	sme_plus_white	SMOOTH E CREAM PLUS WHITE 10 GM
+JIFFY	den_floss	DENTISTE DENTAL FLOSS 50 M
+JIFFY	den_tube_50g	DENTISTE T/P TUBE 50 GM
+JIFFY	den_travel_set	ชุด DENTISTE TRAVEL SET
+JIFFY	den_tube_100g	DENTISTE T/P TUBE 100 GM
+JIFFY	den_italy_3_action_80	ชุด DEN BLISTER PACK (ITALY+T.5GM)
+JIFFY	den_mouth_spray	DENTISTE MOUTH SPRAY 3 ML
+JIFFY	den_goodnight_pastel	แปรงสีฟันเดนทิสเต้กู้ดไนท์พาสเทล
+JIFFY	den_floss_pick_40	DENTISTE DENTAL FLOSS PICK

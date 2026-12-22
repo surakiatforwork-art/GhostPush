@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_canvas">#F7F8FA</color>
+    <color name="bg_surface">#FFFFFF</color>
+    <color name="bg_subtle">#F2F4F7</color>
+    <color name="border_hairline">#E4E7EC</color>
+    <color name="ink_primary">#101828</color>
+    <color name="ink_secondary">#667085</color>
+    <color name="ink_muted">#98A2B3</color>
+    <color name="brand_primary">#18181B</color>
+    <color name="brand_submit">#0F766E</color>
+    <color name="semantic_ok">#059669</color>
+    <color name="semantic_ok_bg">#ECFDF5</color>
+    <color name="semantic_warn">#B45309</color>
+    <color name="semantic_warn_bg">#FFFBEB</color>
+    <color name="semantic_err">#B91C1C</color>
+    <color name="semantic_err_bg">#FEF2F2</color>
+</resources>

@@ -1,0 +1,29 @@
+{
+  "manifest_version": 2,
+  "name": "GhostPushBridge",
+  "version": "1.0.0",
+  "description": "Internal bridge between Ghost Push Android app and AppSheet",
+  "permissions": [
+    "nativeMessaging",
+    "nativeMessagingFromContent",
+    "geckoViewAddons",
+    "https://www.appsheet.com/*"
+  ],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.appsheet.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ],
+  "web_accessible_resources": ["page-hook.js"],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "ghostpush@phantom.local"
+    }
+  }
+}
