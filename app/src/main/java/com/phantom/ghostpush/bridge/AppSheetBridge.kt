@@ -75,6 +75,17 @@ class AppSheetBridge(
             ?: throw IllegalStateException("ไม่ได้รับข้อมูล schema จากหน้า AppSheet")
     }
 
+    suspend fun previewRow(row: org.json.JSONArray, idService: String): JSONObject {
+        val req = JSONObject()
+            .put("row", row)
+            .put("idService", idService)
+        val resp = sendCommand("previewRow", req, timeoutMs = 15_000L)
+        if (!resp.isNull("error") && resp.optString("error").isNotEmpty()) {
+            throw IllegalStateException(resp.optString("error"))
+        }
+        return resp.optJSONObject("payload") ?: JSONObject().put("ok", false)
+    }
+
     suspend fun submitRow(payload: JSONObject): JSONObject {
         val resp = sendCommand("submitRow", payload, timeoutMs = 310_000L)
         if (!resp.isNull("error") && resp.optString("error").isNotEmpty()) {

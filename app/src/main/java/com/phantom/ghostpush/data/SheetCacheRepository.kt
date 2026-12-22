@@ -13,6 +13,8 @@ import java.net.URL
 data class CacheRefreshResult(
     val locationCount: Int,
     val skuNameCount: Int,
+    val mappingRowCount: Int,
+    val mappingFromRemote: Boolean,
     val updatedAtMs: Long
 )
 
@@ -21,8 +23,11 @@ class SheetCacheRepository(private val context: Context) {
         const val SHEET_ID = "1u773Jjht-gRDCdv6tx58Y4If9WmwswJ2k03cjXad034"
         const val LOCATION_GID = "657198606"
         const val DATA_GID = "838730890"
+        const val REMOTE_TSV_URL =
+            "https://raw.githubusercontent.com/surakiatforwork-art/GhostPush/main/app/src/main/assets/appsheet-skus.tsv"
         private const val LOCATION_FILE = "location_cache.csv"
         private const val DATA_FILE = "data_cache.csv"
+        private const val TSV_CACHE_FILE = "appsheet_skus_cache.tsv"
         private const val PREFS = "ghost_push_cache"
         private const val KEY_UPDATED_AT = "updated_at_ms"
     }
@@ -30,6 +35,7 @@ class SheetCacheRepository(private val context: Context) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val locFile = File(context.filesDir, LOCATION_FILE)
     private val dataFile = File(context.filesDir, DATA_FILE)
+    private val tsvCacheFile = File(context.filesDir, TSV_CACHE_FILE)
 
     // key: "$canonicalAccount|$normalizedBranch" -> "lat, lng"
     @Volatile
@@ -39,13 +45,19 @@ class SheetCacheRepository(private val context: Context) {
     @Volatile
     private var skuNameMap: Map<String, String> = emptyMap()
 
+    @Volatile
+    private var cachedTsvText: String? = null
+
     val locationCount: Int get() = locationMap.size
     val skuNameCount: Int get() = skuNameMap.size
     val updatedAtMs: Long get() = prefs.getLong(KEY_UPDATED_AT, 0L)
 
-    val tsvMappingsText: String by lazy {
+    private val bundledTsvText: String by lazy {
         context.assets.open("appsheet-skus.tsv").bufferedReader(Charsets.UTF_8).use { it.readText() }
     }
+
+    val tsvMappingsText: String
+        get() = cachedTsvText ?: bundledTsvText
 
     fun loadFromDisk() {
         if (locFile.exists()) {
@@ -53,6 +65,12 @@ class SheetCacheRepository(private val context: Context) {
         }
         if (dataFile.exists()) {
             skuNameMap = parseDataCsv(dataFile.readText(Charsets.UTF_8))
+        }
+        if (tsvCacheFile.exists()) {
+            val txt = tsvCacheFile.readText(Charsets.UTF_8)
+            if (txt.contains("7-ELEVEN\t")) {
+                cachedTsvText = txt
+            }
         }
     }
 
@@ -85,13 +103,31 @@ class SheetCacheRepository(private val context: Context) {
         locationMap = parsedLoc
         skuNameMap = parsedData
 
+        // Also refresh dynamic SKU mapping table from GitHub (non-fatal fallback to bundled asset)
+        var mappingFromRemote = false
+        try {
+            val remoteTsv = fetchUrlText(REMOTE_TSV_URL)
+            if (remoteTsv.contains("7-ELEVEN\t") && remoteTsv.lines().count { it.contains('\t') } >= 50) {
+                tsvCacheFile.writeText(remoteTsv, Charsets.UTF_8)
+                cachedTsvText = remoteTsv
+                mappingFromRemote = true
+            }
+        } catch (_: Exception) {
+            // Keep existing cached or bundled TSV
+        }
+
+        val mappingRows = tsvMappingsText.lines().count { it.isNotBlank() && !it.startsWith("#") && it.contains('\t') }
         val now = System.currentTimeMillis()
         prefs.edit().putLong(KEY_UPDATED_AT, now).apply()
-        CacheRefreshResult(parsedLoc.size, parsedData.size, now)
+        CacheRefreshResult(parsedLoc.size, parsedData.size, mappingRows, mappingFromRemote, now)
     }
 
     private fun fetchCsv(gid: String): String {
-        val url = URL("https://docs.google.com/spreadsheets/d/$SHEET_ID/gviz/tq?tqx=out:csv&gid=$gid")
+        return fetchUrlText("https://docs.google.com/spreadsheets/d/$SHEET_ID/gviz/tq?tqx=out:csv&gid=$gid")
+    }
+
+    private fun fetchUrlText(urlStr: String): String {
+        val url = URL(urlStr)
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 15000
@@ -101,7 +137,7 @@ class SheetCacheRepository(private val context: Context) {
         return try {
             val code = conn.responseCode
             if (code !in 200..299) {
-                throw IllegalStateException("Google Sheets HTTP $code (gid=$gid)")
+                throw IllegalStateException("HTTP $code")
             }
             conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {

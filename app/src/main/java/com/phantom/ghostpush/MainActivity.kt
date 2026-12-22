@@ -13,6 +13,7 @@ import android.provider.MediaStore
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -29,9 +30,13 @@ import com.google.android.material.chip.ChipGroup
 import com.phantom.ghostpush.bridge.AppSheetBridge
 import com.phantom.ghostpush.bridge.BridgeStatus
 import com.phantom.ghostpush.bridge.NativeMessageDelegateImpl
+import com.phantom.ghostpush.bridge.PushForegroundService
 import com.phantom.ghostpush.data.DraftState
 import com.phantom.ghostpush.data.PushHistoryStore
+import com.phantom.ghostpush.data.PushQueueStore
 import com.phantom.ghostpush.data.PushRecord
+import com.phantom.ghostpush.data.QueueStatus
+import com.phantom.ghostpush.data.QueuedPushJob
 import com.phantom.ghostpush.data.SessionStateStore
 import com.phantom.ghostpush.data.SheetCacheRepository
 import com.phantom.ghostpush.parser.ClipboardReportParser
@@ -75,10 +80,12 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var cacheRepo: SheetCacheRepository
     private lateinit var historyStore: PushHistoryStore
+    private lateinit var queueStore: PushQueueStore
     private lateinit var sessionStore: SessionStateStore
     private lateinit var bridge: AppSheetBridge
     private lateinit var geckoSession: GeckoSession
     private lateinit var geckoView: GeckoView
+    private lateinit var webProgressBar: ProgressBar
 
     private lateinit var tvStatusBadge: TextView
     private lateinit var tvSubStatus: TextView
@@ -99,6 +106,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var containerSkuList: LinearLayout
     private lateinit var btnSend: MaterialButton
     private lateinit var tvResult: TextView
+    private lateinit var cardQueue: MaterialCardView
+    private lateinit var tvQueueHeader: TextView
+    private lateinit var tvQueueBody: TextView
+    private lateinit var btnRetryQueue: MaterialButton
     private lateinit var tvHistory: TextView
     private lateinit var bottomNav: BottomNavigationView
 
@@ -107,6 +118,8 @@ class MainActivity : AppCompatActivity() {
     private var currentGps: String = ""
     private var currentGpsSource: String = ""
     private var pendingDeepLink: PendingDeepLink? = null
+    @Volatile
+    private var queueWorkerRunning = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -121,6 +134,7 @@ class MainActivity : AppCompatActivity() {
 
         cacheRepo = SheetCacheRepository(this).apply { loadFromDisk() }
         historyStore = PushHistoryStore(this)
+        queueStore = PushQueueStore(this).apply { resetStuckSendingToPending() }
         sessionStore = SessionStateStore(this)
         bridge = AppSheetBridge { status ->
             if (status.syncToken.isNotEmpty()) sessionStore.savedSyncToken = status.syncToken
@@ -128,6 +142,9 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread {
                 bridgeStatus = status
                 updateStatusHeader()
+                if (status.hasSchema && (status.hasSyncToken || sessionStore.savedSyncToken.isNotEmpty())) {
+                    processQueueIfIdle()
+                }
             }
         }
 
@@ -135,6 +152,7 @@ class MainActivity : AppCompatActivity() {
         setupGeckoView()
         setupActions()
         updateStatusHeader()
+        renderQueue()
         renderHistory()
 
         // Restore last active tab (unless opened via deep link)
@@ -277,8 +295,13 @@ class MainActivity : AppCompatActivity() {
         containerSkuList = findViewById(R.id.containerSkuList)
         btnSend = findViewById(R.id.btnSend)
         tvResult = findViewById(R.id.tvResult)
+        cardQueue = findViewById(R.id.cardQueue)
+        tvQueueHeader = findViewById(R.id.tvQueueHeader)
+        tvQueueBody = findViewById(R.id.tvQueueBody)
+        btnRetryQueue = findViewById(R.id.btnRetryQueue)
         tvHistory = findViewById(R.id.tvHistory)
         bottomNav = findViewById(R.id.bottomNav)
+        webProgressBar = findViewById(R.id.webProgressBar)
     }
 
     private fun setupGeckoView() {
@@ -395,6 +418,50 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // Auto-recover if Android kills or crashes GeckoView's background tab process
+        geckoSession.contentDelegate = object : GeckoSession.ContentDelegate {
+            override fun onCrash(session: GeckoSession) {
+                runOnUiThread {
+                    toast("กำลังกู้คืนหน้า AppSheet...")
+                    val url = sessionStore.lastAppSheetUrl.ifBlank { APPSHEET_URL }
+                    session.open(runtime)
+                    session.loadUri(url)
+                }
+            }
+
+            override fun onKill(session: GeckoSession) {
+                runOnUiThread {
+                    val url = sessionStore.lastAppSheetUrl.ifBlank { APPSHEET_URL }
+                    session.open(runtime)
+                    session.loadUri(url)
+                }
+            }
+        }
+
+        // Smooth top progress bar for AppSheet tab
+        geckoSession.progressDelegate = object : GeckoSession.ProgressDelegate {
+            override fun onProgressChange(session: GeckoSession, progress: Int) {
+                runOnUiThread {
+                    if (progress in 1..99) {
+                        webProgressBar.visibility = View.VISIBLE
+                        webProgressBar.progress = progress
+                    } else {
+                        webProgressBar.visibility = View.GONE
+                    }
+                }
+            }
+        }
+
+        // Allow persistent storage & standard web permissions inside AppSheet
+        geckoSession.permissionDelegate = object : GeckoSession.PermissionDelegate {
+            override fun onContentPermissionRequest(
+                session: GeckoSession,
+                perm: GeckoSession.PermissionDelegate.ContentPermission
+            ): GeckoResult<Int> {
+                return GeckoResult.fromValue(GeckoSession.PermissionDelegate.ContentPermission.VALUE_ALLOW)
+            }
+        }
+
         geckoSession.open(runtime)
         geckoView.setSession(geckoSession)
         val startUrl = sessionStore.lastAppSheetUrl.ifBlank { APPSHEET_URL }
@@ -448,6 +515,13 @@ class MainActivity : AppCompatActivity() {
         findViewById<MaterialButton>(R.id.btnClearBottom).setOnClickListener {
             clearCurrentReport(showToast = true)
         }
+        btnRetryQueue.setOnClickListener {
+            queueStore.list()
+                .filter { it.status == QueueStatus.FAILED }
+                .forEach { queueStore.updateStatus(it.idService, QueueStatus.PENDING, "") }
+            renderQueue()
+            processQueueIfIdle()
+        }
         chipGroupFilter.setOnCheckedStateChangeListener { _, _ ->
             currentReport?.let { renderSkuReviewList(it) }
         }
@@ -479,8 +553,9 @@ class MainActivity : AppCompatActivity() {
                 val res = cacheRepo.refreshFromGoogleSheets()
                 updateStatusHeader()
                 if (!silent) {
+                    val srcTag = if (res.mappingFromRemote) "GitHub" else "ในเครื่อง"
                     showResult(
-                        "อัปเดตเรียบร้อย: พิกัด ${res.locationCount} ร้าน · SKU ${res.skuNameCount} รายการ",
+                        "อัปเดตเรียบร้อย: พิกัด ${res.locationCount} ร้าน · SKU ${res.skuNameCount} · Mapping ${res.mappingRowCount} ($srcTag)",
                         R.color.semantic_ok
                     )
                 }
@@ -728,21 +803,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         btnSend.isEnabled = false
-        btnSend.text = "กำลังส่งข้อมูล..."
-        showResult("กำลังส่งข้อมูลเข้า AppSheet... (รอได้สูงสุด 5 นาที กรุณาอย่ากดส่งซ้ำ)", R.color.ink_secondary)
-        val t0 = System.currentTimeMillis()
-
-        val timerJob = lifecycleScope.launch {
-            while (true) {
-                delay(1000L)
-                val sec = (System.currentTimeMillis() - t0) / 1000L
-                btnSend.text = "รอ AppSheet ยืนยัน... (${sec} วิ)"
-                showResult(
-                    "กำลังรอ AppSheet ยืนยันการบันทึก (${sec} วินาที) — กรุณาอย่าปิดแอปหรือกดส่งซ้ำ",
-                    R.color.ink_secondary
-                )
-            }
-        }
+        btnSend.text = "กำลังเตรียมข้อมูล..."
 
         lifecycleScope.launch {
             try {
@@ -751,9 +812,15 @@ class MainActivity : AppCompatActivity() {
                 val schemaCols = PayloadBuilder.parseSchemaColumns(columnsArr)
                 val mapping = PayloadBuilder.parseTsvMappings(cacheRepo.tsvMappingsText, report.account)
 
-                // Use the logged-in AppSheet User Login as district so GBKK_4 / DB_GBKK4 / CVSE20 all work automatically
                 val sessionDistrict = ctx.optString("sessionUserLogin", "").trim().uppercase()
                 val exactStoreName = ctx.optString("exactStoreName", "").trim()
+
+                // Lock idService & Time stamp ONCE so Detail screenshot matches server record 100%
+                val lockedIdService = java.util.UUID.randomUUID().toString().replace("-", "").take(8)
+                val tsFmt = SimpleDateFormat("MM/dd/yyyy HH:mm:ss", Locale.US).apply {
+                    timeZone = java.util.TimeZone.getTimeZone("Asia/Bangkok")
+                }
+                val lockedTimestamp = tsFmt.format(Date())
 
                 val built = PayloadBuilder.build(
                     schemaColumns = schemaCols,
@@ -762,7 +829,9 @@ class MainActivity : AppCompatActivity() {
                     coordinates = gps,
                     sessionDistrict = sessionDistrict,
                     exactStoreName = exactStoreName,
-                    allowUnmapped = false
+                    allowUnmapped = false,
+                    idServiceOverride = lockedIdService,
+                    timestampOverride = lockedTimestamp
                 )
 
                 if (built.unknownSkuColumns.isNotEmpty()) {
@@ -782,56 +851,170 @@ class MainActivity : AppCompatActivity() {
                     .put("appStartTime", ctx.optString("appStartTime"))
                     .put("build", ctx.optString("build"))
 
-                val res = bridge.submitRow(submitPayload)
-                timerJob.cancel()
-                val elapsed = System.currentTimeMillis() - t0
-                val ok = res.optBoolean("success", false)
-
-                historyStore.append(
-                    PushRecord(
-                        timestampMs = System.currentTimeMillis(),
-                        isoDate = report.isoDate,
-                        district = sessionDistrict.ifEmpty { report.district },
-                        account = report.account,
-                        branch = report.rawBranch,
-                        shopName = report.shopName,
-                        matchedSkus = built.matchedSkuCount,
-                        elapsedMs = elapsed,
-                        success = ok
-                    )
+                val job = QueuedPushJob(
+                    idService = lockedIdService,
+                    timestampStr = lockedTimestamp,
+                    isoDate = report.isoDate,
+                    district = sessionDistrict.ifEmpty { report.district },
+                    account = report.account,
+                    branch = report.rawBranch,
+                    shopName = report.shopName,
+                    matchedSkus = built.matchedSkuCount,
+                    submitPayloadJson = submitPayload.toString(),
+                    status = QueueStatus.PENDING
                 )
-                renderHistory()
+                queueStore.enqueue(job)
+                clearCurrentReport(showToast = false)
+                renderQueue()
 
-                if (ok) {
-                    clearCurrentReport(showToast = false)
-                    val secStr = String.format(Locale.US, "%.1f", elapsed / 1000.0)
-                    showResult(
-                        "บันทึกสำเร็จ · ${report.rawBranch} ${report.shopName} (${built.matchedSkuCount} SKU, ${secStr} วินาที)",
-                        R.color.semantic_ok
-                    )
-                    toast("บันทึกสำเร็จและล้างข้อมูลแล้ว")
+                // Insert optimistic row into AppSheet local table and open Detail immediately for screenshot!
+                val previewRes = runCatching { bridge.previewRow(built.row, lockedIdService) }.getOrNull()
+                if (previewRes?.optBoolean("ok", false) == true) {
+                    bottomNav.selectedItemId = R.id.nav_appsheet
+                    toast("แสดงหน้ารายละเอียดแล้ว แคปจอได้ทันที — กำลังส่งขึ้นเซิร์ฟเวอร์เบื้องหลัง")
                 } else {
                     showResult(
-                        "บันทึกไม่สำเร็จ (HTTP ${res.optInt("httpStatus")}): ${res.optString("errorDescription")}",
-                        R.color.semantic_err
+                        "เข้าคิวส่งเบื้องหลังแล้ว · ${report.rawBranch} ${report.shopName} (กำลังส่งขึ้น AppSheet)",
+                        R.color.ink_secondary
                     )
                 }
+
+                processQueueIfIdle()
             } catch (e: Exception) {
-                timerJob.cancel()
-                val isSubmitTimeout = e is TimeoutCancellationException || e.message == "TIMEOUT_SUBMIT"
-                if (isSubmitTimeout) {
-                    showResult(
-                        "หมดเวลารอคำตอบ (5 นาที) — ข้อมูลอาจบันทึกเข้า AppSheet ไปแล้ว กรุณากด Sync ในแท็บ AppSheet เพื่อตรวจสอบก่อนส่งซ้ำ",
-                        R.color.semantic_warn
-                    )
-                } else {
-                    showResult("ส่งข้อมูลไม่สำเร็จ: ${e.message}", R.color.semantic_err)
-                }
+                showResult("เตรียมข้อมูลไม่สำเร็จ: ${e.message}", R.color.semantic_err)
             } finally {
-                timerJob.cancel()
                 btnSend.text = "ส่งข้อมูลเข้า AppSheet"
                 btnSend.isEnabled = true
             }
+        }
+    }
+
+    private fun processQueueIfIdle() {
+        if (queueWorkerRunning) return
+        val pendingJobs = queueStore.list().filter { it.status == QueueStatus.PENDING }
+        if (pendingJobs.isEmpty()) {
+            PushForegroundService.stop(this)
+            return
+        }
+        queueWorkerRunning = true
+
+        lifecycleScope.launch {
+            try {
+                while (true) {
+                    val next = queueStore.list().firstOrNull { it.status == QueueStatus.PENDING } ?: break
+                    val total = queueStore.list().count { it.status != QueueStatus.FAILED }
+                    queueStore.updateStatus(next.idService, QueueStatus.SENDING, "", incrementAttempt = true)
+                    renderQueue()
+
+                    val t0 = System.currentTimeMillis()
+                    PushForegroundService.startOrUpdate(
+                        this@MainActivity,
+                        "Ghost Push · กำลังส่งข้อมูล",
+                        "${next.account} ${next.branch} ${next.shopName} (รอคิว $total ร้าน)"
+                    )
+
+                    val tickJob = lifecycleScope.launch {
+                        while (true) {
+                            delay(2000L)
+                            val sec = (System.currentTimeMillis() - t0) / 1000L
+                            PushForegroundService.startOrUpdate(
+                                this@MainActivity,
+                                "Ghost Push · กำลังส่ง (${sec} วิ)",
+                                "${next.account} ${next.branch} ${next.shopName}"
+                            )
+                            renderQueue(activeElapsedSec = sec)
+                        }
+                    }
+
+                    try {
+                        val payload = JSONObject(next.submitPayloadJson)
+                        if (payload.optString("fallbackSyncToken").isBlank() && sessionStore.savedSyncToken.isNotEmpty()) {
+                            payload.put("fallbackSyncToken", sessionStore.savedSyncToken)
+                        }
+                        val res = bridge.submitRow(payload)
+                        tickJob.cancel()
+                        val elapsed = System.currentTimeMillis() - t0
+                        val ok = res.optBoolean("success", false)
+
+                        if (ok) {
+                            queueStore.remove(next.idService)
+                            historyStore.append(
+                                PushRecord(
+                                    timestampMs = System.currentTimeMillis(),
+                                    isoDate = next.isoDate,
+                                    district = next.district,
+                                    account = next.account,
+                                    branch = next.branch,
+                                    shopName = next.shopName,
+                                    matchedSkus = next.matchedSkus,
+                                    elapsedMs = elapsed,
+                                    success = true
+                                )
+                            )
+                            val secStr = String.format(Locale.US, "%.1f", elapsed / 1000.0)
+                            showResult(
+                                "บันทึกสำเร็จ · ${next.branch} ${next.shopName} (${next.matchedSkus} SKU, ${secStr} วิ)",
+                                R.color.semantic_ok
+                            )
+                            PushForegroundService.showAlert(
+                                this@MainActivity,
+                                "ส่งข้อมูลสำเร็จ",
+                                "${next.account} ${next.branch} ${next.shopName} (${secStr} วินาที)"
+                            )
+                        } else {
+                            val err = "HTTP ${res.optInt("httpStatus")}: ${res.optString("errorDescription")}"
+                            queueStore.updateStatus(next.idService, QueueStatus.FAILED, err)
+                            PushForegroundService.showAlert(
+                                this@MainActivity,
+                                "ส่งข้อมูลไม่สำเร็จ — แตะเพื่อส่งซ้ำ",
+                                "${next.branch} ${next.shopName}: $err"
+                            )
+                        }
+                    } catch (e: Exception) {
+                        tickJob.cancel()
+                        val isTimeout = e is TimeoutCancellationException || e.message == "TIMEOUT_SUBMIT"
+                        val errMsg = if (isTimeout) {
+                            "หมดเวลารอ 5 นาที (กรุณาเช็ก Sync ใน AppSheet ก่อนกดส่งซ้ำ)"
+                        } else {
+                            e.message ?: "เกิดข้อผิดพลาด"
+                        }
+                        queueStore.updateStatus(next.idService, QueueStatus.FAILED, errMsg)
+                        PushForegroundService.showAlert(
+                            this@MainActivity,
+                            "ส่งข้อมูลไม่สำเร็จ — แตะเพื่อตรวจสอบ",
+                            "${next.branch} ${next.shopName}: $errMsg"
+                        )
+                    } finally {
+                        tickJob.cancel()
+                        renderQueue()
+                        renderHistory()
+                    }
+                }
+            } finally {
+                queueWorkerRunning = false
+                PushForegroundService.stop(this@MainActivity)
+                renderQueue()
+            }
+        }
+    }
+
+    private fun renderQueue(activeElapsedSec: Long? = null) {
+        val jobs = queueStore.list()
+        if (jobs.isEmpty()) {
+            cardQueue.visibility = View.GONE
+            return
+        }
+        cardQueue.visibility = View.VISIBLE
+        val hasFailed = jobs.any { it.status == QueueStatus.FAILED }
+        btnRetryQueue.visibility = if (hasFailed) View.VISIBLE else View.GONE
+        tvQueueHeader.text = "คิวส่งข้อมูลเบื้องหลัง (${jobs.size} ร้าน)"
+        tvQueueBody.text = jobs.joinToString("\n") { j ->
+            val st = when (j.status) {
+                QueueStatus.SENDING -> if (activeElapsedSec != null) "กำลังส่ง (${activeElapsedSec} วิ)" else "กำลังส่ง..."
+                QueueStatus.PENDING -> "รอคิวส่ง"
+                QueueStatus.FAILED -> "ไม่สำเร็จ: ${j.lastError}"
+            }
+            "${j.account} ${j.branch} ${j.shopName} · $st"
         }
     }
 

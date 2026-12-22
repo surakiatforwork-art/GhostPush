@@ -99,11 +99,13 @@
           const hTok = resp.headers.get("x-appsheet-sync-token") || resp.headers.get("sync-token");
           if (hTok) trySetToken(hTok);
           const ct = resp.headers.get("content-type") || "";
-          if (ct.includes("json")) {
+          const cl = Number(resp.headers.get("content-length") || "0");
+          // Skip cloning huge >1MB template payloads to prevent mobile RAM spikes
+          if (ct.includes("json") && (cl === 0 || cl < 1_000_000)) {
             resp.clone().text().then((t) => {
               if (!t) return;
-              if (t.length < 3_000_000) inspectTextForToken(t);
-              else inspectTextForToken(t.slice(0, 20000) + t.slice(-20000));
+              if (t.length < 500_000) inspectTextForToken(t);
+              else inspectTextForToken(t.slice(0, 15000) + t.slice(-15000));
             }).catch(() => {});
           }
         } catch (_) {}
@@ -293,6 +295,45 @@
     };
   }
 
+  function insertLocalPreviewAndOpenDetail(payload) {
+    const model = window.AppModel;
+    const t = Array.isArray(model?.Tables)
+      ? model.Tables.find((x) => x && x.Name === "RAW DATA PUSH")
+      : null;
+    const schema = model?.appTemplate?._schemasByTableName?.["raw data push"];
+    if (!t || !Array.isArray(t.Rows) || !schema?._allBaseTableAttributes) {
+      return { ok: false, reason: "RAW DATA PUSH table not loaded" };
+    }
+    const rowArr = payload.row;
+    const idService = String(payload.idService || "").trim();
+    if (!Array.isArray(rowArr) || !idService) {
+      return { ok: false, reason: "missing row or idService" };
+    }
+
+    // Build exact AppSheet row object keyed by column Name (matches native RAW DATA PUSH rows)
+    let maxRowNum = t.Rows.length;
+    for (let i = Math.max(0, t.Rows.length - 20); i < t.Rows.length; i++) {
+      const n = Number(t.Rows[i]?._RowNumber);
+      if (Number.isFinite(n) && n > maxRowNum) maxRowNum = n;
+    }
+    const rowObj = {};
+    schema._allBaseTableAttributes.forEach((a, idx) => {
+      const colName = a?.model?.Name;
+      if (!colName) return;
+      rowObj[colName] = idx === 0 && !rowArr[idx] ? String(maxRowNum + 1) : String(rowArr[idx] ?? "");
+    });
+
+    // Replace existing optimistic row with same idService, or prepend/append cleanly
+    const existingIdx = t.Rows.findIndex((r) => r && r["id service"] === idService);
+    if (existingIdx >= 0) t.Rows[existingIdx] = rowObj;
+    else t.Rows.push(rowObj);
+
+    // Navigate AppSheet tab directly to Detail view for immediate screenshot!
+    const detailHash = `#appName=SmoothEMCA-1285992&page=detail&row=${encodeURIComponent(idService)}&table=RAW+DATA+PUSH&view=RAW+DATA+PUSH_Detail`;
+    location.hash = detailHash;
+    return { ok: true, idService, detailHash };
+  }
+
   window.addEventListener("message", async (ev) => {
     if (ev.origin !== location.origin) return;
     const msg = ev.data;
@@ -313,6 +354,8 @@
         reply("statusReply", { ok: true });
       } else if (msg.type === "getContext") {
         reply("contextReply", getLiveContext(msg.payload));
+      } else if (msg.type === "previewRow") {
+        reply("previewReply", insertLocalPreviewAndOpenDetail(msg.payload));
       } else if (msg.type === "submitRow") {
         const res = await submitRow(msg.payload);
         reply("submitReply", res);
