@@ -1,40 +1,54 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/rootLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg_canvas"
-    android:orientation="vertical">
+    android:background="@color/bg_canvas">
 
-    <!-- Native Flat Top Bar (48dp) -->
+    <!-- Proportional Top Bar (~6.8% screen height, bounded cleanly for tiny/huge screens) -->
     <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
+        android:id="@+id/topHeaderBar"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
         android:background="@color/bg_surface"
         android:gravity="center_vertical"
+        android:minHeight="46dp"
         android:orientation="horizontal"
         android:paddingStart="16dp"
-        android:paddingEnd="8dp">
+        android:paddingEnd="8dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintHeight_max="64dp"
+        app:layout_constraintHeight_min="46dp"
+        app:layout_constraintHeight_percent="0.068"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
 
         <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
+            android:ellipsize="end"
             android:letterSpacing="-0.02"
+            android:maxLines="1"
             android:text="Ghost Push"
             android:textColor="@color/ink_primary"
             android:textSize="16sp"
-            android:textStyle="bold" />
+            android:textStyle="bold"
+            app:autoSizeMaxTextSize="18sp"
+            app:autoSizeMinTextSize="13sp"
+            app:autoSizeStepGranularity="1sp"
+            app:autoSizeTextType="uniform" />
 
-        <!-- Minimal inline connection indicator (dot + label, no pill box) -->
+        <!-- Minimal inline connection indicator -->
         <LinearLayout
             android:id="@+id/layoutConnStatus"
             android:layout_width="wrap_content"
-            android:layout_height="32dp"
+            android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="6dp">
+            android:paddingHorizontal="6dp"
+            android:paddingVertical="4dp">
 
             <View
                 android:id="@+id/viewStatusDot"
@@ -47,34 +61,44 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
+                android:ellipsize="end"
+                android:maxLines="1"
                 android:text="กำลังเชื่อมต่อ"
                 android:textColor="@color/ink_secondary"
-                android:textSize="12sp"
-                android:textStyle="normal" />
+                android:textSize="12sp" />
         </LinearLayout>
 
         <!-- Overflow Menu (3 dots) -->
         <ImageButton
             android:id="@+id/btnMoreMenu"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="เมนูเพิ่มเติม"
-            android:padding="8dp"
+            android:minWidth="40dp"
+            android:minHeight="40dp"
+            android:padding="10dp"
             android:src="@drawable/ic_more_vert" />
     </LinearLayout>
 
     <View
-        android:layout_width="match_parent"
+        android:id="@+id/topDivider"
+        android:layout_width="0dp"
         android:layout_height="1dp"
-        android:background="@color/border_hairline" />
+        android:background="@color/border_hairline"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/topHeaderBar" />
 
-    <!-- Main Content Container: AppSheet sits underneath ALWAYS VISIBLE so GeckoView never detaches! -->
+    <!-- Main Content Container (~85.5% screen height) -->
     <FrameLayout
         android:id="@+id/contentFrame"
-        android:layout_width="match_parent"
+        android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_weight="1">
+        app:layout_constraintBottom_toTopOf="@id/bottomDivider"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/topDivider">
 
         <!-- BOTTOM LAYER: APPSHEET TAB (Always VISIBLE underneath!) -->
         <LinearLayout
@@ -84,35 +108,42 @@
             android:background="@color/bg_surface"
             android:orientation="vertical">
 
-            <!-- Ultra-slim 44dp toolbar -->
+            <!-- Flexible browser toolbar (wrap_content so it adapts to font scale) -->
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
+                android:layout_height="wrap_content"
                 android:background="@color/bg_surface"
                 android:gravity="center_vertical"
+                android:minHeight="44dp"
                 android:orientation="horizontal"
                 android:paddingStart="4dp"
-                android:paddingEnd="10dp">
+                android:paddingTop="4dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="4dp">
 
                 <ImageButton
                     android:id="@+id/btnWebBack"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="กลับ"
+                    android:minWidth="38dp"
+                    android:minHeight="38dp"
                     android:padding="9dp"
                     android:src="@drawable/ic_arrow_back" />
 
                 <ImageButton
                     android:id="@+id/btnWebReload"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
                     android:background="?attr/selectableItemBackgroundBorderless"
                     android:contentDescription="รีโหลด"
+                    android:minWidth="38dp"
+                    android:minHeight="38dp"
                     android:padding="10dp"
                     android:src="@drawable/ic_refresh" />
 
-                <!-- Inline live sync indicator (zero extra vertical height!) -->
+                <!-- Inline live sync indicator -->
                 <LinearLayout
                     android:id="@+id/layoutInlineSync"
                     android:layout_width="0dp"
@@ -144,12 +175,13 @@
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnWebCapture"
                     android:layout_width="wrap_content"
-                    android:layout_height="32dp"
+                    android:layout_height="wrap_content"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
                     android:minWidth="0dp"
-                    android:minHeight="0dp"
+                    android:minHeight="34dp"
                     android:paddingHorizontal="12dp"
+                    android:paddingVertical="6dp"
                     android:text="แคปจอ"
                     android:textColor="#FFFFFF"
                     android:textSize="12sp"
@@ -188,7 +220,6 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent" />
 
-                <!-- Shutter flash overlay when capturing screenshot -->
                 <View
                     android:id="@+id/viewShutterFlash"
                     android:layout_width="match_parent"
@@ -222,7 +253,6 @@
                     android:layout_height="wrap_content"
                     android:orientation="vertical">
 
-                    <!-- Flat Primary Action Area -->
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -232,9 +262,11 @@
                         <com.google.android.material.button.MaterialButton
                             android:id="@+id/btnPaste"
                             android:layout_width="match_parent"
-                            android:layout_height="48dp"
+                            android:layout_height="wrap_content"
                             android:insetTop="0dp"
                             android:insetBottom="0dp"
+                            android:minHeight="48dp"
+                            android:paddingVertical="12dp"
                             android:text="วางข้อมูลจาก Clipboard"
                             android:textColor="#FFFFFF"
                             android:textSize="14sp"
@@ -331,7 +363,7 @@
                 </LinearLayout>
             </ScrollView>
 
-            <!-- SUB-VIEW B: PREVIEW & VERIFY (Typographic header + Underline tabs + Sticky bottom bar) -->
+            <!-- SUB-VIEW B: PREVIEW & VERIFY -->
             <LinearLayout
                 android:id="@+id/viewPreview"
                 android:layout_width="match_parent"
@@ -340,7 +372,7 @@
                 android:orientation="vertical"
                 android:visibility="gone">
 
-                <!-- Store Header (Pinned cleanly above scrollable list) -->
+                <!-- Store Header -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -360,6 +392,8 @@
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
                             android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:maxLines="1"
                             android:textColor="@color/ink_muted"
                             android:textSize="12sp" />
 
@@ -368,7 +402,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:background="?attr/selectableItemBackgroundBorderless"
-                            android:paddingHorizontal="6dp"
+                            android:paddingHorizontal="8dp"
                             android:paddingVertical="4dp"
                             android:text="ล้าง"
                             android:textColor="@color/semantic_err"
@@ -381,9 +415,11 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
+                        android:ellipsize="end"
                         android:letterSpacing="-0.02"
+                        android:maxLines="2"
                         android:textColor="@color/ink_primary"
-                        android:textSize="19sp"
+                        android:textSize="18sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -391,10 +427,11 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:maxLines="2"
                         android:textColor="@color/ink_muted"
                         android:textSize="12sp" />
 
-                    <!-- Single-line typographic summary -->
                     <View
                         android:layout_width="match_parent"
                         android:layout_height="1dp"
@@ -406,8 +443,13 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
+                        android:maxLines="1"
                         android:textColor="@color/ink_secondary"
-                        android:textSize="12.5sp" />
+                        android:textSize="12.5sp"
+                        app:autoSizeMaxTextSize="13sp"
+                        app:autoSizeMinTextSize="10sp"
+                        app:autoSizeStepGranularity="1sp"
+                        app:autoSizeTextType="uniform" />
 
                     <!-- Quiet inline warning notice -->
                     <LinearLayout
@@ -446,12 +488,13 @@
                     android:layout_height="1dp"
                     android:background="@color/border_hairline" />
 
-                <!-- Native Underline Filter TabLayout -->
+                <!-- Native Underline Filter TabLayout (wrap_content for font scaling) -->
                 <com.google.android.material.tabs.TabLayout
                     android:id="@+id/tabFilter"
                     android:layout_width="match_parent"
-                    android:layout_height="40dp"
+                    android:layout_height="wrap_content"
                     android:background="@color/bg_surface"
+                    android:minHeight="40dp"
                     app:tabGravity="start"
                     app:tabIndicatorColor="@color/ink_primary"
                     app:tabIndicatorFullWidth="false"
@@ -484,7 +527,7 @@
                         android:paddingBottom="16dp" />
                 </ScrollView>
 
-                <!-- Sticky Bottom Action Bar (Always reachable with 1 thumb!) -->
+                <!-- Sticky Bottom Action Bar (32% / 68% proportional split) -->
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="1dp"
@@ -497,17 +540,20 @@
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
                     android:paddingHorizontal="16dp"
-                    android:paddingVertical="10dp">
+                    android:paddingVertical="10dp"
+                    android:weightSum="1">
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnClearBottom"
                         style="@style/Widget.Material3.Button.TextButton"
-                        android:layout_width="wrap_content"
-                        android:layout_height="44dp"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
                         android:layout_marginEnd="10dp"
+                        android:layout_weight="0.32"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
-                        android:minWidth="72dp"
+                        android:minHeight="44dp"
+                        android:paddingVertical="10dp"
                         android:text="ยกเลิก"
                         android:textColor="@color/ink_secondary"
                         android:textSize="13.5sp"
@@ -516,10 +562,12 @@
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnSend"
                         android:layout_width="0dp"
-                        android:layout_height="44dp"
-                        android:layout_weight="1"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="0.68"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
+                        android:minHeight="44dp"
+                        android:paddingVertical="10dp"
                         android:text="ส่งเข้า AppSheet"
                         android:textColor="#FFFFFF"
                         android:textSize="14sp"
@@ -533,20 +581,93 @@
     </FrameLayout>
 
     <View
-        android:layout_width="match_parent"
+        android:id="@+id/bottomDivider"
+        android:layout_width="0dp"
         android:layout_height="1dp"
-        android:background="@color/border_hairline" />
+        android:background="@color/border_hairline"
+        app:layout_constraintBottom_toTopOf="@id/bottomNavBar"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
 
-    <!-- Flat Bottom Navigation -->
-    <com.google.android.material.bottomnavigation.BottomNavigationView
-        android:id="@+id/bottomNav"
-        android:layout_width="match_parent"
-        android:layout_height="56dp"
+    <!-- Custom Proportional Bottom Navigation (~7.5% screen height, 50% / 50% split — ZERO icon/text overlap!) -->
+    <LinearLayout
+        android:id="@+id/bottomNavBar"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
         android:background="@color/bg_surface"
-        app:elevation="0dp"
-        app:itemActiveIndicatorStyle="@null"
-        app:itemIconTint="@color/nav_item_color"
-        app:itemTextColor="@color/nav_item_color"
-        app:labelVisibilityMode="labeled"
-        app:menu="@menu/bottom_nav_menu" />
-</LinearLayout>
+        android:baselineAligned="false"
+        android:orientation="horizontal"
+        android:weightSum="2"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintHeight_max="72dp"
+        app:layout_constraintHeight_min="56dp"
+        app:layout_constraintHeight_percent="0.075"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <!-- Tab 1: Push (50%) -->
+        <LinearLayout
+            android:id="@+id/navPushTab"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingVertical="6dp">
+
+            <ImageView
+                android:id="@+id/ivNavPush"
+                android:layout_width="21dp"
+                android:layout_height="21dp"
+                android:contentDescription="@string/tab_push"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_tab_push" />
+
+            <TextView
+                android:id="@+id/tvNavPush"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
+                android:text="@string/tab_push"
+                android:textColor="@color/ink_primary"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Tab 2: AppSheet (50%) -->
+        <LinearLayout
+            android:id="@+id/navAppSheetTab"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingVertical="6dp">
+
+            <ImageView
+                android:id="@+id/ivNavAppSheet"
+                android:layout_width="21dp"
+                android:layout_height="21dp"
+                android:contentDescription="@string/tab_appsheet"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_tab_appsheet" />
+
+            <TextView
+                android:id="@+id/tvNavAppSheet"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
+                android:text="@string/tab_appsheet"
+                android:textColor="@color/ink_faint"
+                android:textSize="11.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

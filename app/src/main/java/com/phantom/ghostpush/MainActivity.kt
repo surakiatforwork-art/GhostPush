@@ -15,6 +15,7 @@ import android.provider.MediaStore
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ProgressBar
@@ -25,7 +26,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.bottomnavigation.BottomNavigationView
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.snackbar.Snackbar
@@ -123,7 +123,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var viewInlineSyncDot: View
     private lateinit var tvInlineSync: TextView
 
-    private lateinit var bottomNav: BottomNavigationView
+    // Custom proportional bottom navigation views
+    private lateinit var navPushTab: View
+    private lateinit var navAppSheetTab: View
+    private lateinit var ivNavPush: ImageView
+    private lateinit var tvNavPush: TextView
+    private lateinit var ivNavAppSheet: ImageView
+    private lateinit var tvNavAppSheet: TextView
 
     private var bridgeStatus = BridgeStatus()
     private var currentReport: ParsedStoreReport? = null
@@ -170,9 +176,7 @@ class MainActivity : AppCompatActivity() {
 
         // Restore last active tab (unless opened via deep link)
         val isDeepLink = intent?.data?.scheme == "ghostpush"
-        if (!isDeepLink && sessionStore.lastTabIsAppSheet) {
-            bottomNav.selectedItemId = R.id.nav_appsheet
-        }
+        selectTab(isAppSheet = !isDeepLink && sessionStore.lastTabIsAppSheet)
 
         // Restore any unfinished draft after app close / force-stop
         if (!isDeepLink) {
@@ -217,7 +221,7 @@ class MainActivity : AppCompatActivity() {
     private fun handleIncomingIntent(intent: Intent?) {
         val uri: Uri = intent?.data ?: return
         if (uri.scheme != "ghostpush" || uri.host != "push") return
-        bottomNav.selectedItemId = R.id.nav_push
+        selectTab(isAppSheet = false)
 
         val lat = uri.getQueryParameter("lat")
         val lng = uri.getQueryParameter("lng")
@@ -316,7 +320,12 @@ class MainActivity : AppCompatActivity() {
         viewInlineSyncDot = findViewById(R.id.viewInlineSyncDot)
         tvInlineSync = findViewById(R.id.tvInlineSync)
 
-        bottomNav = findViewById(R.id.bottomNav)
+        navPushTab = findViewById(R.id.navPushTab)
+        navAppSheetTab = findViewById(R.id.navAppSheetTab)
+        ivNavPush = findViewById(R.id.ivNavPush)
+        tvNavPush = findViewById(R.id.tvNavPush)
+        ivNavAppSheet = findViewById(R.id.ivNavAppSheet)
+        tvNavAppSheet = findViewById(R.id.tvNavAppSheet)
         webProgressBar = findViewById(R.id.webProgressBar)
         viewShutterFlash = findViewById(R.id.viewShutterFlash)
 
@@ -486,23 +495,26 @@ class MainActivity : AppCompatActivity() {
         geckoSession.loadUri(startUrl)
     }
 
+    private fun selectTab(isAppSheet: Boolean) {
+        panelPush.visibility = if (isAppSheet) View.GONE else View.VISIBLE
+        sessionStore.lastTabIsAppSheet = isAppSheet
+
+        val activeColor = ContextCompat.getColor(this, R.color.ink_primary)
+        val inactiveColor = ContextCompat.getColor(this, R.color.ink_faint)
+
+        ivNavPush.imageTintList = ColorStateList.valueOf(if (!isAppSheet) activeColor else inactiveColor)
+        tvNavPush.setTextColor(if (!isAppSheet) activeColor else inactiveColor)
+        tvNavPush.setTypeface(null, if (!isAppSheet) Typeface.BOLD else Typeface.NORMAL)
+
+        ivNavAppSheet.imageTintList = ColorStateList.valueOf(if (isAppSheet) activeColor else inactiveColor)
+        tvNavAppSheet.setTextColor(if (isAppSheet) activeColor else inactiveColor)
+        tvNavAppSheet.setTypeface(null, if (isAppSheet) Typeface.BOLD else Typeface.NORMAL)
+    }
+
     private fun setupActions() {
         // Keep panelAppSheet ALWAYS VISIBLE underneath panelPush so GeckoView never detaches!
-        bottomNav.setOnItemSelectedListener { item ->
-            when (item.itemId) {
-                R.id.nav_push -> {
-                    panelPush.visibility = View.VISIBLE
-                    sessionStore.lastTabIsAppSheet = false
-                    true
-                }
-                R.id.nav_appsheet -> {
-                    panelPush.visibility = View.GONE
-                    sessionStore.lastTabIsAppSheet = true
-                    true
-                }
-                else -> false
-            }
-        }
+        navPushTab.setOnClickListener { selectTab(isAppSheet = false) }
+        navAppSheetTab.setOnClickListener { selectTab(isAppSheet = true) }
 
         btnMoreMenu.setOnClickListener { anchor ->
             val popup = PopupMenu(this, anchor)
@@ -924,7 +936,7 @@ class MainActivity : AppCompatActivity() {
                 // Open zero-reload Detail overlay immediately inside GeckoView and switch to AppSheet tab!
                 val previewRes = runCatching { bridge.previewRow(built.row, lockedIdService) }.getOrNull()
                 if (previewRes?.optBoolean("ok", false) == true) {
-                    bottomNav.selectedItemId = R.id.nav_appsheet
+                    selectTab(isAppSheet = true)
                     showSnackbar("เปิดหน้า Detail แล้ว — กำลังส่งเบื้องหลัง")
                 } else {
                     showSnackbar("เข้าคิวส่งเบื้องหลังแล้ว · ${report.rawBranch} ${report.shopName}")
@@ -1114,7 +1126,7 @@ class MainActivity : AppCompatActivity() {
                     btnAction.setTextColor(colorBrand)
                     btnAction.background = null
                     btnAction.setOnClickListener {
-                        bottomNav.selectedItemId = R.id.nav_appsheet
+                        selectTab(isAppSheet = true)
                     }
                 }
                 QueueStatus.PENDING -> {
