@@ -7,6 +7,10 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Typeface
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -14,6 +18,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.view.LayoutInflater
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -35,9 +40,11 @@ import com.phantom.ghostpush.bridge.BridgeStatus
 import com.phantom.ghostpush.bridge.NativeMessageDelegateImpl
 import com.phantom.ghostpush.bridge.PushForegroundService
 import com.phantom.ghostpush.data.DraftState
+import com.phantom.ghostpush.data.FailureKind
 import com.phantom.ghostpush.data.PushHistoryStore
 import com.phantom.ghostpush.data.PushQueueStore
 import com.phantom.ghostpush.data.PushRecord
+import com.phantom.ghostpush.data.PushRetryPolicy
 import com.phantom.ghostpush.data.QueueStatus
 import com.phantom.ghostpush.data.QueuedPushJob
 import com.phantom.ghostpush.data.SessionStateStore
@@ -47,6 +54,7 @@ import com.phantom.ghostpush.parser.ParsedStoreReport
 import com.phantom.ghostpush.parser.PayloadBuilder
 import com.phantom.ghostpush.update.AppRelease
 import com.phantom.ghostpush.update.AppUpdater
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -131,6 +139,18 @@ class MainActivity : AppCompatActivity() {
     private lateinit var ivNavAppSheet: ImageView
     private lateinit var tvNavAppSheet: TextView
 
+    // In-app Top Slide Sheet Alert (visible over ALL tabs, never leaves the app)
+    private lateinit var inAppAlertSheet: View
+    private lateinit var viewAlertDot: View
+    private lateinit var tvAlertTitle: TextView
+    private lateinit var tvAlertBody: TextView
+    private lateinit var btnAlertAction: TextView
+    private lateinit var btnAlertClose: View
+    private var alertAutoHideJob: Job? = null
+
+    private var connectivityManager: ConnectivityManager? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
     private var bridgeStatus = BridgeStatus()
     private var currentReport: ParsedStoreReport? = null
     private var currentGps: String = ""
@@ -170,6 +190,7 @@ class MainActivity : AppCompatActivity() {
         bindViews()
         setupGeckoView()
         setupActions()
+        registerNetworkMonitor()
         updateStatusHeader()
         renderQueue()
         renderHistory()
@@ -201,6 +222,43 @@ class MainActivity : AppCompatActivity() {
         }
         checkForUpdates(silent = true)
         handleIncomingIntent(intent)
+    }
+
+    override fun onDestroy() {
+        unregisterNetworkMonitor()
+        super.onDestroy()
+    }
+
+    private fun registerNetworkMonitor() {
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            connectivityManager = cm
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    runOnUiThread {
+                        if (queueStore.wakeWaitingRetries()) {
+                            renderQueue()
+                        }
+                        if (bridgeStatus.hasSchema) {
+                            processQueueIfIdle()
+                        }
+                    }
+                }
+            }
+            networkCallback = cb
+            val req = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm.registerNetworkCallback(req, cb)
+        } catch (_: Exception) {}
+    }
+
+    private fun unregisterNetworkMonitor() {
+        try {
+            val cb = networkCallback
+            if (cb != null) connectivityManager?.unregisterNetworkCallback(cb)
+        } catch (_: Exception) {}
+        networkCallback = null
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -326,6 +384,15 @@ class MainActivity : AppCompatActivity() {
         tvNavPush = findViewById(R.id.tvNavPush)
         ivNavAppSheet = findViewById(R.id.ivNavAppSheet)
         tvNavAppSheet = findViewById(R.id.tvNavAppSheet)
+
+        inAppAlertSheet = findViewById(R.id.inAppAlertSheet)
+        viewAlertDot = findViewById(R.id.viewAlertDot)
+        tvAlertTitle = findViewById(R.id.tvAlertTitle)
+        tvAlertBody = findViewById(R.id.tvAlertBody)
+        btnAlertAction = findViewById(R.id.btnAlertAction)
+        btnAlertClose = findViewById(R.id.btnAlertClose)
+        btnAlertClose.setOnClickListener { hideInAppAlertSheet() }
+
         webProgressBar = findViewById(R.id.webProgressBar)
         viewShutterFlash = findViewById(R.id.viewShutterFlash)
 
@@ -954,8 +1021,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun processQueueIfIdle() {
         if (queueWorkerRunning) return
-        val pendingJobs = queueStore.list().filter { it.status == QueueStatus.PENDING }
-        if (pendingJobs.isEmpty()) {
+        val activeJobs = queueStore.list().filter { it.status == QueueStatus.PENDING || it.status == QueueStatus.RETRY_WAIT }
+        if (activeJobs.isEmpty()) {
             PushForegroundService.stop(this)
             updateInlineSyncBar(null)
             return
@@ -965,16 +1032,40 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 while (true) {
-                    val next = queueStore.list().firstOrNull { it.status == QueueStatus.PENDING } ?: break
-                    val total = queueStore.list().count { it.status != QueueStatus.FAILED }
+                    val now = System.currentTimeMillis()
+                    val jobs = queueStore.list()
+                    // Pick PENDING first, or a RETRY_WAIT job whose backoff timer is ready
+                    val readyJob = jobs.firstOrNull { it.status == QueueStatus.PENDING }
+                        ?: jobs.filter { it.status == QueueStatus.RETRY_WAIT && it.nextRetryAtMs <= now }
+                            .minByOrNull { it.nextRetryAtMs }
+
+                    if (readyJob == null) {
+                        val nextWait = jobs.filter { it.status == QueueStatus.RETRY_WAIT }
+                            .minByOrNull { it.nextRetryAtMs } ?: break
+                        val remainSec = ((nextWait.nextRetryAtMs - now).coerceAtLeast(1000L) + 999L) / 1000L
+                        renderQueue()
+                        updateInlineSyncBar("รอส่งซ้ำ · ${remainSec} วิ", isDone = false)
+                        PushForegroundService.startOrUpdate(
+                            this@MainActivity,
+                            "Ghost Push · รอส่งซ้ำ (${remainSec} วิ)",
+                            "${nextWait.account} ${nextWait.branch} ${nextWait.shopName}"
+                        )
+                        delay(1000L)
+                        continue
+                    }
+
+                    val next = readyJob
+                    val attemptNum = next.attempts + 1
+                    val total = jobs.count { it.status != QueueStatus.FAILED }
                     queueStore.updateStatus(next.idService, QueueStatus.SENDING, "", incrementAttempt = true)
                     renderQueue(activeElapsedSec = 0)
-                    updateInlineSyncBar("กำลังส่ง · 0 วิ", isDone = false)
+                    val attemptLabel = if (attemptNum > 1) " (ครั้งที่ $attemptNum)" else ""
+                    updateInlineSyncBar("กำลังส่ง$attemptLabel · 0 วิ", isDone = false)
 
                     val t0 = System.currentTimeMillis()
                     PushForegroundService.startOrUpdate(
                         this@MainActivity,
-                        "Ghost Push · กำลังส่ง",
+                        "Ghost Push · กำลังส่ง$attemptLabel",
                         "${next.account} ${next.branch} ${next.shopName} (คิว $total ร้าน)"
                     )
 
@@ -984,82 +1075,39 @@ class MainActivity : AppCompatActivity() {
                             val sec = (System.currentTimeMillis() - t0) / 1000L
                             PushForegroundService.startOrUpdate(
                                 this@MainActivity,
-                                "Ghost Push · กำลังส่ง (${sec} วิ)",
+                                "Ghost Push · กำลังส่ง$attemptLabel (${sec} วิ)",
                                 "${next.account} ${next.branch} ${next.shopName}"
                             )
                             renderQueue(activeElapsedSec = sec)
-                            updateInlineSyncBar("กำลังส่ง · ${sec} วิ", isDone = false)
+                            updateInlineSyncBar("กำลังส่ง$attemptLabel · ${sec} วิ", isDone = false)
                         }
                     }
 
                     try {
                         val payload = JSONObject(next.submitPayloadJson)
-                        if (payload.optString("fallbackSyncToken").isBlank() && sessionStore.savedSyncToken.isNotEmpty()) {
+                        if (sessionStore.savedSyncToken.isNotEmpty()) {
                             payload.put("fallbackSyncToken", sessionStore.savedSyncToken)
                         }
                         val res = bridge.submitRow(payload)
                         tickJob.cancel()
                         val elapsed = System.currentTimeMillis() - t0
                         val ok = res.optBoolean("success", false)
+                        val httpStatus = res.optInt("httpStatus", 0)
+                        val errDesc = res.optString("errorDescription", "")
 
-                        if (ok) {
-                            queueStore.remove(next.idService)
-                            historyStore.append(
-                                PushRecord(
-                                    timestampMs = System.currentTimeMillis(),
-                                    isoDate = next.isoDate,
-                                    district = next.district,
-                                    account = next.account,
-                                    branch = next.branch,
-                                    shopName = next.shopName,
-                                    matchedSkus = next.matchedSkus,
-                                    elapsedMs = elapsed,
-                                    success = true
-                                )
-                            )
-                            val secStr = String.format(Locale.US, "%.1f", elapsed / 1000.0)
-                            updateInlineSyncBar("บันทึกแล้ว (${secStr} วิ)", isDone = true)
-                            showSnackbar("บันทึก ${next.branch} ${next.shopName} สำเร็จ (${secStr} วิ)")
-                            PushForegroundService.showAlert(
-                                this@MainActivity,
-                                "ส่งข้อมูลสำเร็จ",
-                                "${next.account} ${next.branch} ${next.shopName} (${secStr} วินาที)"
-                            )
+                        val failureKind = if (ok) null else PushRetryPolicy.classify(httpStatus, errDesc, isTimeout = false)
+
+                        if (ok || failureKind == FailureKind.ALREADY_EXISTS) {
+                            onJobConfirmedSuccess(next, elapsed, confirmedByIdempotency = !ok)
                         } else {
-                            val err = "HTTP ${res.optInt("httpStatus")}: ${res.optString("errorDescription")}"
-                            queueStore.updateStatus(next.idService, QueueStatus.FAILED, err)
-                            updateInlineSyncBar(null)
-                            showSnackbar("ส่ง ${next.branch} ไม่สำเร็จ", "ส่งซ้ำ") {
-                                queueStore.retryAllFailed()
-                                renderQueue()
-                                processQueueIfIdle()
-                            }
-                            PushForegroundService.showAlert(
-                                this@MainActivity,
-                                "ส่งไม่สำเร็จ — แตะเพื่อส่งซ้ำ",
-                                "${next.branch} ${next.shopName}: $err"
-                            )
+                            handleJobFailure(next, attemptNum, failureKind!!, "HTTP $httpStatus: $errDesc")
                         }
                     } catch (e: Exception) {
                         tickJob.cancel()
                         val isTimeout = e is TimeoutCancellationException || e.message == "TIMEOUT_SUBMIT"
-                        val errMsg = if (isTimeout) {
-                            "หมดเวลารอ 5 นาที (เช็ก Sync ใน AppSheet ก่อนส่งซ้ำ)"
-                        } else {
-                            e.message ?: "เกิดข้อผิดพลาด"
-                        }
-                        queueStore.updateStatus(next.idService, QueueStatus.FAILED, errMsg)
-                        updateInlineSyncBar(null)
-                        showSnackbar("ส่ง ${next.branch} ไม่สำเร็จ", "ส่งซ้ำ") {
-                            queueStore.retryAllFailed()
-                            renderQueue()
-                            processQueueIfIdle()
-                        }
-                        PushForegroundService.showAlert(
-                            this@MainActivity,
-                            "ส่งไม่สำเร็จ — แตะเพื่อตรวจสอบ",
-                            "${next.branch} ${next.shopName}: $errMsg"
-                        )
+                        val rawMsg = if (isTimeout) "หมดเวลารอ 5 นาที" else (e.message ?: "เกิดข้อผิดพลาด")
+                        val kind = PushRetryPolicy.classify(0, rawMsg, isTimeout = isTimeout)
+                        handleJobFailure(next, attemptNum, kind, rawMsg)
                     } finally {
                         tickJob.cancel()
                         renderQueue()
@@ -1076,6 +1124,138 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    private fun onJobConfirmedSuccess(job: QueuedPushJob, elapsedMs: Long, confirmedByIdempotency: Boolean) {
+        queueStore.remove(job.idService)
+        historyStore.append(
+            PushRecord(
+                timestampMs = System.currentTimeMillis(),
+                isoDate = job.isoDate,
+                district = job.district,
+                account = job.account,
+                branch = job.branch,
+                shopName = job.shopName,
+                matchedSkus = job.matchedSkus,
+                elapsedMs = elapsedMs,
+                success = true
+            )
+        )
+        val secStr = String.format(Locale.US, "%.1f", elapsedMs / 1000.0)
+        val suffix = if (confirmedByIdempotency) "ยืนยันบันทึกแล้ว (ไม่ซ้ำ)" else "${secStr} วิ"
+        updateInlineSyncBar("บันทึกแล้ว ($suffix)", isDone = true)
+        showInAppAlertSheet(
+            isSuccess = true,
+            title = "ส่งข้อมูลสำเร็จ",
+            body = "${job.account} · ${job.branch} ${job.shopName} ($suffix)"
+        )
+        PushForegroundService.showAlert(
+            this,
+            "ส่งข้อมูลสำเร็จ",
+            "${job.account} ${job.branch} ${job.shopName} ($suffix)"
+        )
+    }
+
+    private suspend fun handleJobFailure(
+        job: QueuedPushJob,
+        attemptNum: Int,
+        kind: FailureKind,
+        errText: String
+    ) {
+        if (kind == FailureKind.AUTH_REFRESH && attemptNum < PushRetryPolicy.MAX_AUTO_ATTEMPTS) {
+            // Try refreshing fresh syncToken / version from live AppSheet before retrying
+            runCatching {
+                val freshCtx = bridge.getLiveContext()
+                val av = freshCtx.optString("appVersion", "")
+                if (av.isNotBlank()) sessionStore.savedAppVersion = av
+            }
+            val delayMs = PushRetryPolicy.backoffDelayMs(attemptNum)
+            queueStore.scheduleRetry(job.idService, delayMs, "รีเฟรชเซสชันแล้ว รอส่งซ้ำ ($errText)")
+            return
+        }
+
+        if (kind == FailureKind.TRANSIENT_RETRY && attemptNum < PushRetryPolicy.MAX_AUTO_ATTEMPTS) {
+            val delayMs = PushRetryPolicy.backoffDelayMs(attemptNum)
+            queueStore.scheduleRetry(job.idService, delayMs, errText)
+            return
+        }
+
+        // Fatal error or exhausted all automatic retries
+        queueStore.updateStatus(job.idService, QueueStatus.FAILED, errText)
+        updateInlineSyncBar(null)
+        showInAppAlertSheet(
+            isSuccess = false,
+            title = "ส่งข้อมูลไม่สำเร็จ",
+            body = "${job.branch} ${job.shopName} · $errText",
+            actionLabel = "ส่งซ้ำ"
+        ) {
+            queueStore.retryById(job.idService)
+            renderQueue()
+            processQueueIfIdle()
+        }
+        PushForegroundService.showAlert(
+            this,
+            "ส่งข้อมูลไม่สำเร็จ — แตะเพื่อส่งซ้ำ",
+            "${job.branch} ${job.shopName}: $errText"
+        )
+    }
+
+    private fun showInAppAlertSheet(
+        isSuccess: Boolean,
+        title: String,
+        body: String,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null
+    ) {
+        runOnUiThread {
+            alertAutoHideJob?.cancel()
+            val dotColor = ContextCompat.getColor(
+                this,
+                if (isSuccess) R.color.semantic_ok else R.color.semantic_err
+            )
+            viewAlertDot.backgroundTintList = ColorStateList.valueOf(dotColor)
+            tvAlertTitle.text = title
+            tvAlertBody.text = body
+
+            if (!actionLabel.isNullOrEmpty() && onAction != null) {
+                btnAlertAction.visibility = View.VISIBLE
+                btnAlertAction.text = actionLabel
+                btnAlertAction.setOnClickListener {
+                    hideInAppAlertSheet()
+                    onAction()
+                }
+            } else {
+                btnAlertAction.visibility = View.GONE
+            }
+
+            inAppAlertSheet.visibility = View.VISIBLE
+            inAppAlertSheet.animate().cancel()
+            inAppAlertSheet.translationY = -dp(96).toFloat()
+            inAppAlertSheet.alpha = 0f
+            inAppAlertSheet.animate()
+                .translationY(0f)
+                .alpha(1f)
+                .setDuration(240L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+
+            val autoHideMs = if (isSuccess) 4500L else 12000L
+            alertAutoHideJob = lifecycleScope.launch {
+                delay(autoHideMs)
+                hideInAppAlertSheet()
+            }
+        }
+    }
+
+    private fun hideInAppAlertSheet() {
+        alertAutoHideJob?.cancel()
+        if (inAppAlertSheet.visibility != View.VISIBLE) return
+        inAppAlertSheet.animate()
+            .translationY(-dp(96).toFloat())
+            .alpha(0f)
+            .setDuration(180L)
+            .withEndAction { inAppAlertSheet.visibility = View.GONE }
+            .start()
     }
 
     private fun updateInlineSyncBar(text: String?, isDone: Boolean = false) {
@@ -1134,6 +1314,21 @@ class MainActivity : AppCompatActivity() {
                     tvSub.setTextColor(colorMuted)
                     pb.visibility = View.GONE
                     btnAction.visibility = View.GONE
+                }
+                QueueStatus.RETRY_WAIT -> {
+                    val remSec = ((j.nextRetryAtMs - System.currentTimeMillis()).coerceAtLeast(0L) + 999L) / 1000L
+                    tvSub.text = "${j.account} · รอส่งซ้ำใน ${remSec} วิ (ครั้งที่ ${j.attempts}/${PushRetryPolicy.MAX_AUTO_ATTEMPTS})"
+                    tvSub.setTextColor(ContextCompat.getColor(this, R.color.semantic_warn))
+                    pb.visibility = View.GONE
+                    btnAction.visibility = View.VISIBLE
+                    btnAction.text = "ส่งเลย"
+                    btnAction.setTextColor(colorBrand)
+                    btnAction.background = null
+                    btnAction.setOnClickListener {
+                        queueStore.retryById(j.idService)
+                        renderQueue()
+                        processQueueIfIdle()
+                    }
                 }
                 QueueStatus.FAILED -> {
                     tvSub.text = "${j.account} · ส่งไม่สำเร็จ (${j.lastError})"

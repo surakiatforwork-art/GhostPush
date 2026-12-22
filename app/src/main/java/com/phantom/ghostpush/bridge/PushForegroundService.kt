@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import com.phantom.ghostpush.MainActivity
 import com.phantom.ghostpush.R
@@ -91,8 +92,30 @@ class PushForegroundService : Service() {
         }
     }
 
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    private fun acquireWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) return
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "GhostPush:ApiSyncWakeLock").apply {
+                setReferenceCounted(false)
+                // Safety cap: 10 minutes max per active queue burst; released immediately in onDestroy()
+                acquire(10 * 60 * 1000L)
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            if (wakeLock?.isHeld == true) wakeLock?.release()
+        } catch (_: Exception) {}
+        wakeLock = null
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ensureChannels(this)
+        acquireWakeLock()
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Ghost Push"
         val text = intent?.getStringExtra(EXTRA_TEXT) ?: "กำลังส่งข้อมูลเข้า AppSheet..."
         val openIntent = Intent(this, MainActivity::class.java)
@@ -111,6 +134,11 @@ class PushForegroundService : Service() {
             .build()
         startForeground(NOTIF_ID_FG, notif)
         return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        releaseWakeLock()
+        super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

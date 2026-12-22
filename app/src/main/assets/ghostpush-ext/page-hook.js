@@ -288,15 +288,26 @@
       pii: payload.pii,
       settings: payload.settings ? JSON.stringify(payload.settings) : "{}"
     });
-    const resp = await origFetch.call(window, endpoint, {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Requested-With": "XMLHttpRequest"
-      },
-      body
-    });
+    let resp;
+    try {
+      resp = await origFetch.call(window, endpoint, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Requested-With": "XMLHttpRequest"
+        },
+        body
+      });
+    } catch (netErr) {
+      return {
+        httpStatus: 0,
+        ok: false,
+        success: false,
+        hasWarning: false,
+        errorDescription: String(netErr && netErr.message ? netErr.message : "Network error (Failed to fetch)")
+      };
+    }
     const text = await resp.text();
     let json = null;
     try { json = JSON.parse(text); } catch (_) {}

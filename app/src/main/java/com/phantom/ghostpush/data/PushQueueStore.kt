@@ -4,7 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-enum class QueueStatus { PENDING, SENDING, FAILED }
+enum class QueueStatus { PENDING, SENDING, RETRY_WAIT, FAILED }
 
 data class QueuedPushJob(
     val idService: String,
@@ -19,6 +19,7 @@ data class QueuedPushJob(
     val status: QueueStatus = QueueStatus.PENDING,
     val lastError: String = "",
     val attempts: Int = 0,
+    val nextRetryAtMs: Long = 0L,
     val createdAtMs: Long = System.currentTimeMillis()
 )
 
@@ -47,6 +48,7 @@ class PushQueueStore(context: Context) {
                         .getOrDefault(QueueStatus.PENDING),
                     lastError = o.optString("lastError"),
                     attempts = o.optInt("attempts"),
+                    nextRetryAtMs = o.optLong("nextRetryAtMs", 0L),
                     createdAtMs = o.optLong("createdAtMs")
                 )
             }
@@ -63,17 +65,35 @@ class PushQueueStore(context: Context) {
     }
 
     @Synchronized
-    fun updateStatus(idService: String, status: QueueStatus, error: String = "", incrementAttempt: Boolean = false) {
+    fun updateStatus(
+        idService: String,
+        status: QueueStatus,
+        error: String = "",
+        incrementAttempt: Boolean = false,
+        nextRetryAtMs: Long = 0L
+    ) {
         val updated = list().map { j ->
             if (j.idService == idService) {
                 j.copy(
                     status = status,
                     lastError = error,
-                    attempts = if (incrementAttempt) j.attempts + 1 else j.attempts
+                    attempts = if (incrementAttempt) j.attempts + 1 else j.attempts,
+                    nextRetryAtMs = nextRetryAtMs
                 )
             } else j
         }
         save(updated)
+    }
+
+    @Synchronized
+    fun scheduleRetry(idService: String, delayMs: Long, error: String) {
+        updateStatus(
+            idService = idService,
+            status = QueueStatus.RETRY_WAIT,
+            error = error,
+            incrementAttempt = false,
+            nextRetryAtMs = System.currentTimeMillis() + delayMs
+        )
     }
 
     @Synchronized
@@ -84,15 +104,42 @@ class PushQueueStore(context: Context) {
     @Synchronized
     fun resetStuckSendingToPending() {
         val fixed = list().map { j ->
-            if (j.status == QueueStatus.SENDING) j.copy(status = QueueStatus.PENDING) else j
+            if (j.status == QueueStatus.SENDING || j.status == QueueStatus.RETRY_WAIT) {
+                j.copy(status = QueueStatus.PENDING, nextRetryAtMs = 0L)
+            } else j
         }
         save(fixed)
     }
 
     @Synchronized
+    fun wakeWaitingRetries(): Boolean {
+        var woke = false
+        val fixed = list().map { j ->
+            if (j.status == QueueStatus.RETRY_WAIT) {
+                woke = true
+                j.copy(status = QueueStatus.PENDING, nextRetryAtMs = 0L)
+            } else j
+        }
+        if (woke) save(fixed)
+        return woke
+    }
+
+    @Synchronized
     fun retryAllFailed() {
         val fixed = list().map { j ->
-            if (j.status == QueueStatus.FAILED) j.copy(status = QueueStatus.PENDING, lastError = "") else j
+            if (j.status == QueueStatus.FAILED || j.status == QueueStatus.RETRY_WAIT) {
+                j.copy(status = QueueStatus.PENDING, lastError = "", attempts = 0, nextRetryAtMs = 0L)
+            } else j
+        }
+        save(fixed)
+    }
+
+    @Synchronized
+    fun retryById(idService: String) {
+        val fixed = list().map { j ->
+            if (j.idService == idService) {
+                j.copy(status = QueueStatus.PENDING, lastError = "", attempts = 0, nextRetryAtMs = 0L)
+            } else j
         }
         save(fixed)
     }
@@ -114,6 +161,7 @@ class PushQueueStore(context: Context) {
                     .put("status", j.status.name)
                     .put("lastError", j.lastError)
                     .put("attempts", j.attempts)
+                    .put("nextRetryAtMs", j.nextRetryAtMs)
                     .put("createdAtMs", j.createdAtMs)
             )
         }
