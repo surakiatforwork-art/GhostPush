@@ -312,7 +312,7 @@
 
     // Build exact AppSheet row object keyed by column Name (matches native RAW DATA PUSH rows)
     let maxRowNum = t.Rows.length;
-    for (let i = Math.max(0, t.Rows.length - 20); i < t.Rows.length; i++) {
+    for (let i = Math.max(0, t.Rows.length - 30); i < t.Rows.length; i++) {
       const n = Number(t.Rows[i]?._RowNumber);
       if (Number.isFinite(n) && n > maxRowNum) maxRowNum = n;
     }
@@ -323,14 +323,40 @@
       rowObj[colName] = idx === 0 && !rowArr[idx] ? String(maxRowNum + 1) : String(rowArr[idx] ?? "");
     });
 
-    // Replace existing optimistic row with same idService, or prepend/append cleanly
-    const existingIdx = t.Rows.findIndex((r) => r && r["id service"] === idService);
-    if (existingIdx >= 0) t.Rows[existingIdx] = rowObj;
-    else t.Rows.push(rowObj);
+    // Insert into RAW DATA PUSH AND any slice backed by RAW DATA PUSH
+    const targetTables = (model.Tables || []).filter(
+      (tbl) => tbl && Array.isArray(tbl.Rows) && (tbl.Name === "RAW DATA PUSH" || tbl.SliceSource === "RAW DATA PUSH")
+    );
+    for (const tbl of targetTables) {
+      const existingIdx = tbl.Rows.findIndex((r) => r && r["id service"] === idService);
+      if (existingIdx >= 0) tbl.Rows[existingIdx] = rowObj;
+      else tbl.Rows.push(rowObj);
+    }
 
-    // Navigate AppSheet tab directly to Detail view for immediate screenshot!
+    // Invalidate AppSheet lookup/query caches if present so the new row key resolves immediately
+    try {
+      if (typeof model.appTemplate?._cacheStore?.clear === "function") {
+        model.appTemplate._cacheStore.clear();
+      }
+      if (typeof schema._cacheStore?.clear === "function") {
+        schema._cacheStore.clear();
+      }
+    } catch (_) {}
+
+    // Always bounce through deck view first so AppSheet's SPA router unmounts any previous Detail view
+    // and mounts a fresh Detail controller for the new row (fixes 2nd+ consecutive push preview!)
+    const deckHash = "#appName=SmoothEMCA-1285992&page=deck&table=RAW+DATA+PUSH&view=RAW+DATA+PUSH+ORDER";
     const detailHash = `#appName=SmoothEMCA-1285992&page=detail&row=${encodeURIComponent(idService)}&table=RAW+DATA+PUSH&view=RAW+DATA+PUSH_Detail`;
-    location.hash = detailHash;
+    if (location.hash.includes("page=detail")) {
+      location.hash = deckHash;
+      setTimeout(() => {
+        location.hash = detailHash;
+        try { window.dispatchEvent(new HashChangeEvent("hashchange")); } catch (_) {}
+      }, 180);
+    } else {
+      location.hash = detailHash;
+      try { window.dispatchEvent(new HashChangeEvent("hashchange")); } catch (_) {}
+    }
     return { ok: true, idService, detailHash };
   }
 
