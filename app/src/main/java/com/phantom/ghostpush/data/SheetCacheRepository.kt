@@ -83,6 +83,39 @@ class SheetCacheRepository(private val context: Context) {
     fun lookupSkuId(account: String, normalizedLabel: String): String? {
         val acc = ClipboardReportParser.canonicalAccount(account)
         return skuNameMap["$acc|$normalizedLabel"]
+            ?: BUILTIN_THAI_LABEL_FALLBACKS["$acc|$normalizedLabel"]
+            ?: BUILTIN_THAI_LABEL_FALLBACKS["*|$normalizedLabel"]
+    }
+
+    private val BUILTIN_THAI_LABEL_FALLBACKS: Map<String, String> by lazy {
+        val raw = listOf(
+            "TOPS DAILY" to ("SME เบบี้เฟชเจลล้างหน้า 3.3oz" to "cj_sme_baby_face_gel_3_3oz"),
+            "TOPS DAILY" to ("SME เมคอัพคลีนซิ่งวอเทอร์ 100ml" to "cj_sme_makeup_cleansing_water_100ml"),
+            "TOPS DAILY" to ("SME แอคเน่คลีนซิ่งเจล 1oz" to "appsheet_sme_acne_cleansing_gel_1oz"),
+            "TOPS DAILY" to ("SME เบบี้เฟซ ไฮเดรชั่นโฟม 40ml" to "sme_green_foam_new"),
+            "TOPS DAILY" to ("SME ครีมเขียว 40g" to "cj_sme_cream_40g"),
+            "TOPS DAILY" to ("SME แอคเน่ไฮโดรเจลพลัส 10g" to "cj_sme_acne_hydrogel_plus_10g"),
+            "TOPS DAILY" to ("SME ครีมเขียว 5g" to "appsheet_sme_cream_5g"),
+            "TOPS DAILY" to ("DEN เดนทิสเต้อัลตร้าเซนซิทีฟ 45G" to "appsheet_den_ultra_sensitive_45g"),
+            "TOPS DAILY" to ("DEN เดนทิสเต้ทูปเซ็ท 160G x 2" to "appsheet_den_tube_2x160g"),
+            "TOPS DAILY" to ("DEN เดนทิสเต้ Travel Pack (ชุดพกพา)" to "appsheet_den_travel_pack"),
+            "*" to ("SME เบบี้เฟชเจลล้างหน้า 3.3oz" to "cj_sme_baby_face_gel_3_3oz"),
+            "*" to ("SME เมคอัพคลีนซิ่งวอเทอร์ 100ml" to "cj_sme_makeup_cleansing_water_100ml"),
+            "*" to ("SME แอคเน่คลีนซิ่งเจล 1oz" to "appsheet_sme_acne_cleansing_gel_1oz"),
+            "*" to ("SME เบบี้เฟซ ไฮเดรชั่นโฟม 40ml" to "sme_green_foam_new"),
+            "*" to ("SME ครีมเขียว 40g" to "cj_sme_cream_40g"),
+            "*" to ("SME แอคเน่ไฮโดรเจลพลัส 10g" to "cj_sme_acne_hydrogel_plus_10g"),
+            "*" to ("SME ครีมเขียว 5g" to "appsheet_sme_cream_5g"),
+            "*" to ("DEN เดนทิสเต้อัลตร้าเซนซิทีฟ 45G" to "appsheet_den_ultra_sensitive_45g"),
+            "*" to ("DEN เดนทิสเต้ทูปเซ็ท 160G x 2" to "appsheet_den_tube_2x160g"),
+            "*" to ("DEN เดนทิสเต้ Travel Pack (ชุดพกพา)" to "appsheet_den_travel_pack")
+        )
+        buildMap {
+            for ((acc, pair) in raw) {
+                val k = ClipboardReportParser.labelKey(ClipboardReportParser.stripDecorations(pair.first))
+                put("$acc|$k", pair.second)
+            }
+        }
     }
 
     suspend fun refreshFromGoogleSheets(): CacheRefreshResult = withContext(Dispatchers.IO) {
