@@ -962,16 +962,10 @@ class MainActivity : AppCompatActivity() {
                     coordinates = gps,
                     sessionDistrict = sessionDistrict,
                     exactStoreName = exactStoreName,
-                    allowUnmapped = false,
+                    allowUnmapped = true,
                     idServiceOverride = lockedIdService,
                     timestampOverride = lockedTimestamp
                 )
-
-                if (built.unknownSkuColumns.isNotEmpty()) {
-                    throw IllegalStateException(
-                        "พบคอลัมน์ SKU ใหม่ใน AppSheet ที่ยังไม่รู้จัก: ${built.unknownSkuColumns.joinToString(", ")}"
-                    )
-                }
 
                 val submitPayload = JSONObject()
                     .put("row", built.row)
