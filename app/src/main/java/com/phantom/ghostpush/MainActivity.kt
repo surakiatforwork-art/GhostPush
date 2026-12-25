@@ -17,7 +17,10 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.view.LayoutInflater
+import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.animation.PathInterpolator
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -395,6 +398,7 @@ class MainActivity : AppCompatActivity() {
         btnAlertAction = findViewById(R.id.btnAlertAction)
         btnAlertClose = findViewById(R.id.btnAlertClose)
         btnAlertClose.setOnClickListener { hideInAppAlertSheet() }
+        attachSwipeToDismiss(inAppAlertSheet, fromBottom = true)
 
         webProgressBar = findViewById(R.id.webProgressBar)
         viewShutterFlash = findViewById(R.id.viewShutterFlash)
@@ -1313,33 +1317,141 @@ class MainActivity : AppCompatActivity() {
 
             inAppAlertSheet.visibility = View.VISIBLE
             inAppAlertSheet.animate().cancel()
+            inAppAlertSheet.translationX = 0f
             inAppAlertSheet.translationY = dp(110).toFloat()
             inAppAlertSheet.alpha = 0f
             inAppAlertSheet.animate()
+                .translationX(0f)
                 .translationY(0f)
                 .alpha(1f)
                 .setDuration(200L)
                 .setInterpolator(PathInterpolator(0.2f, 0f, 0f, 1f))
                 .start()
 
-            val autoHideMs = if (isSuccess && actionLabel.isNullOrEmpty()) 4000L else 10000L
-            alertAutoHideJob = lifecycleScope.launch {
-                delay(autoHideMs)
-                hideInAppAlertSheet()
-            }
+            scheduleAlertAutoHide(if (isSuccess && actionLabel.isNullOrEmpty()) 4000L else 10000L)
         }
     }
 
-    private fun hideInAppAlertSheet() {
+    private fun scheduleAlertAutoHide(delayMs: Long) {
+        alertAutoHideJob?.cancel()
+        alertAutoHideJob = lifecycleScope.launch {
+            delay(delayMs)
+            hideInAppAlertSheet()
+        }
+    }
+
+    private fun hideInAppAlertSheet(exitDx: Float = 0f, exitDy: Float = dp(110).toFloat()) {
         alertAutoHideJob?.cancel()
         if (inAppAlertSheet.visibility != View.VISIBLE) return
+        inAppAlertSheet.animate().cancel()
         inAppAlertSheet.animate()
-            .translationY(dp(110).toFloat())
+            .translationX(exitDx)
+            .translationY(exitDy)
             .alpha(0f)
             .setDuration(150L)
             .setInterpolator(PathInterpolator(0.3f, 0f, 1f, 1f))
-            .withEndAction { inAppAlertSheet.visibility = View.GONE }
+            .withEndAction {
+                inAppAlertSheet.visibility = View.GONE
+                inAppAlertSheet.translationX = 0f
+                inAppAlertSheet.translationY = 0f
+                inAppAlertSheet.alpha = 1f
+            }
             .start()
+    }
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun attachSwipeToDismiss(view: View, fromBottom: Boolean) {
+        val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
+        val minFlingVel = ViewConfiguration.get(this).scaledMinimumFlingVelocity * 6f
+        var downX = 0f
+        var downY = 0f
+        var axis = 0 // 0=undecided, 1=horizontal, 2=vertical
+        var vt: VelocityTracker? = null
+
+        view.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    alertAutoHideJob?.cancel()
+                    v.animate().cancel()
+                    downX = ev.rawX
+                    downY = ev.rawY
+                    axis = 0
+                    vt?.recycle()
+                    vt = VelocityTracker.obtain().apply { addMovement(ev) }
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    vt?.addMovement(ev)
+                    val dx = ev.rawX - downX
+                    val dy = ev.rawY - downY
+                    if (axis == 0) {
+                        if (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop) {
+                            axis = if (kotlin.math.abs(dx) >= kotlin.math.abs(dy)) 1 else 2
+                        }
+                    }
+                    if (axis == 1) {
+                        v.translationX = dx
+                        v.translationY = 0f
+                        val w = v.width.coerceAtLeast(1).toFloat()
+                        v.alpha = (1f - (kotlin.math.abs(dx) / (w * 0.85f))).coerceIn(0.25f, 1f)
+                        return@setOnTouchListener true
+                    } else if (axis == 2) {
+                        // Bottom sheet dismisses downward (dy > 0); top sheet dismisses upward (dy < 0)
+                        val allowDy = if (fromBottom) dy.coerceAtLeast(0f) else dy.coerceAtMost(0f)
+                        v.translationY = allowDy
+                        v.translationX = 0f
+                        val h = v.height.coerceAtLeast(1).toFloat()
+                        v.alpha = (1f - (kotlin.math.abs(allowDy) / (h * 1.6f))).coerceIn(0.25f, 1f)
+                        return@setOnTouchListener true
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    vt?.addMovement(ev)
+                    vt?.computeCurrentVelocity(1000)
+                    val vx = vt?.xVelocity ?: 0f
+                    val vy = vt?.yVelocity ?: 0f
+                    vt?.recycle()
+                    vt = null
+
+                    val dx = v.translationX
+                    val dy = v.translationY
+                    val w = v.width.coerceAtLeast(1).toFloat()
+                    val h = v.height.coerceAtLeast(1).toFloat()
+
+                    val dismissHoriz = axis == 1 && (kotlin.math.abs(dx) > w * 0.28f || kotlin.math.abs(vx) > minFlingVel)
+                    val dismissVert = axis == 2 && if (fromBottom) {
+                        dy > h * 0.38f || dy > dp(34) || vy > minFlingVel
+                    } else {
+                        -dy > h * 0.38f || -dy > dp(34) || -vy > minFlingVel
+                    }
+
+                    when {
+                        dismissHoriz -> {
+                            val dir = if (dx != 0f) kotlin.math.sign(dx) else kotlin.math.sign(vx)
+                            hideInAppAlertSheet(exitDx = dir * w * 1.15f, exitDy = 0f)
+                        }
+                        dismissVert -> {
+                            val dir = if (fromBottom) 1f else -1f
+                            hideInAppAlertSheet(exitDx = 0f, exitDy = dir * (h + dp(80)))
+                        }
+                        else -> {
+                            v.animate()
+                                .translationX(0f)
+                                .translationY(0f)
+                                .alpha(1f)
+                                .setDuration(150L)
+                                .setInterpolator(PathInterpolator(0.2f, 0f, 0f, 1f))
+                                .start()
+                            scheduleAlertAutoHide(4000L)
+                        }
+                    }
+                    axis = 0
+                    true
+                }
+                else -> false
+            }
+        }
     }
 
     private fun updateInlineSyncBar(text: String?, isDone: Boolean = false) {
