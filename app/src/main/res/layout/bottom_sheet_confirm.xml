@@ -176,7 +176,7 @@
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:text="ส่งข้อมูล"
-            android:textColor="#FFFFFF"
+            android:textColor="@color/brand_on_submit"
             android:textSize="14sp"
             android:textStyle="bold"
             app:backgroundTint="@color/brand_submit"

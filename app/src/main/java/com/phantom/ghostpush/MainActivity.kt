@@ -18,7 +18,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.view.LayoutInflater
 import android.view.View
-import android.view.animation.DecelerateInterpolator
+import android.view.animation.PathInterpolator
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -569,8 +569,8 @@ class MainActivity : AppCompatActivity() {
         panelPush.visibility = if (isAppSheet) View.GONE else View.VISIBLE
         sessionStore.lastTabIsAppSheet = isAppSheet
 
-        val activeColor = ContextCompat.getColor(this, R.color.ink_primary)
-        val inactiveColor = ContextCompat.getColor(this, R.color.ink_faint)
+        val activeColor = ContextCompat.getColor(this, R.color.brand_submit)
+        val inactiveColor = ContextCompat.getColor(this, R.color.ink_muted)
 
         ivNavPush.imageTintList = ColorStateList.valueOf(if (!isAppSheet) activeColor else inactiveColor)
         tvNavPush.setTextColor(if (!isAppSheet) activeColor else inactiveColor)
@@ -1318,8 +1318,8 @@ class MainActivity : AppCompatActivity() {
             inAppAlertSheet.animate()
                 .translationY(0f)
                 .alpha(1f)
-                .setDuration(240L)
-                .setInterpolator(DecelerateInterpolator())
+                .setDuration(200L)
+                .setInterpolator(PathInterpolator(0.2f, 0f, 0f, 1f))
                 .start()
 
             val autoHideMs = if (isSuccess && actionLabel.isNullOrEmpty()) 4000L else 10000L
@@ -1336,7 +1336,8 @@ class MainActivity : AppCompatActivity() {
         inAppAlertSheet.animate()
             .translationY(dp(110).toFloat())
             .alpha(0f)
-            .setDuration(180L)
+            .setDuration(150L)
+            .setInterpolator(PathInterpolator(0.3f, 0f, 1f, 1f))
             .withEndAction { inAppAlertSheet.visibility = View.GONE }
             .start()
     }
@@ -1387,7 +1388,7 @@ class MainActivity : AppCompatActivity() {
                     btnAction.visibility = View.VISIBLE
                     btnAction.text = "เปิดหน้าแคป"
                     btnAction.setTextColor(colorBrand)
-                    btnAction.background = null
+                    btnAction.setBackgroundResource(R.drawable.bg_action_outline)
                     btnAction.setOnClickListener {
                         selectTab(isAppSheet = true)
                     }
@@ -1405,8 +1406,8 @@ class MainActivity : AppCompatActivity() {
                     pb.visibility = View.GONE
                     btnAction.visibility = View.VISIBLE
                     btnAction.text = "ส่งเลย"
-                    btnAction.setTextColor(colorBrand)
-                    btnAction.background = null
+                    btnAction.setTextColor(ContextCompat.getColor(this, R.color.ink_primary))
+                    btnAction.setBackgroundResource(R.drawable.bg_action_outline)
                     btnAction.setOnClickListener {
                         queueStore.retryById(j.idService)
                         renderQueue()
@@ -1419,8 +1420,8 @@ class MainActivity : AppCompatActivity() {
                     pb.visibility = View.GONE
                     btnAction.visibility = View.VISIBLE
                     btnAction.text = "ส่งซ้ำ"
-                    btnAction.setTextColor(colorErr)
-                    btnAction.setBackgroundResource(R.drawable.bg_retry_outline)
+                    btnAction.setTextColor(ContextCompat.getColor(this, R.color.ink_primary))
+                    btnAction.setBackgroundResource(R.drawable.bg_action_outline)
                     btnAction.setOnClickListener {
                         queueStore.retryAllFailed()
                         renderQueue()

@@ -10,26 +10,40 @@
     android:paddingBottom="24dp">
 
     <View
-        android:layout_width="34dp"
+        android:layout_width="36dp"
         android:layout_height="4dp"
         android:layout_gravity="center_horizontal"
         android:layout_marginBottom="16dp"
         android:background="@drawable/bg_sheet_handle" />
 
-    <TextView
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="ร้านนี้เคยส่งไปแล้ว"
-        android:textColor="@color/semantic_warn"
-        android:textSize="16sp"
-        android:textStyle="bold" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <View
+            android:layout_width="9dp"
+            android:layout_height="9dp"
+            android:background="@drawable/dot_status"
+            android:backgroundTint="@color/semantic_warn_dot" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:text="ร้านนี้เคยส่งไปแล้ว"
+            android:textColor="@color/ink_primary"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/tvDupDesc"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:lineSpacingMultiplier="1.35"
+        android:layout_marginTop="10dp"
+        android:lineSpacingMultiplier="1.38"
         android:textColor="@color/ink_secondary"
         android:textSize="13.5sp" />
 
@@ -42,23 +56,24 @@
         android:insetTop="0dp"
         android:insetBottom="0dp"
         android:text="ยกเลิก (ไม่ส่งซ้ำ)"
-        android:textColor="@color/brand_on_primary"
-        android:textSize="14sp"
+        android:textColor="@color/bg_canvas"
+        android:textSize="14.5sp"
         android:textStyle="bold"
-        app:backgroundTint="@color/brand_primary"
+        app:backgroundTint="@color/ink_primary"
         app:cornerRadius="10dp"
         app:elevation="0dp" />
 
-    <!-- Secondary action: Force resend -->
+    <!-- Secondary action: Force resend (app blue text as requested) -->
     <com.google.android.material.button.MaterialButton
         android:id="@+id/btnDupConfirm"
         style="@style/Widget.Material3.Button.TextButton"
         android:layout_width="match_parent"
-        android:layout_height="42dp"
+        android:layout_height="44dp"
         android:layout_marginTop="6dp"
         android:insetTop="0dp"
         android:insetBottom="0dp"
         android:text="ยืนยันส่งซ้ำ"
-        android:textColor="@color/ink_muted"
-        android:textSize="13sp" />
+        android:textColor="@color/brand_submit"
+        android:textSize="13.5sp"
+        android:textStyle="bold" />
 </LinearLayout>
