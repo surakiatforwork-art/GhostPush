@@ -93,6 +93,16 @@ class AppSheetBridge(
         return resp?.optJSONObject("payload")?.optBoolean("closed", false) == true
     }
 
+    suspend fun invalidateToken(): Boolean {
+        val resp = runCatching { sendCommand("invalidateToken", null, timeoutMs = 5_000L) }.getOrNull()
+        return resp?.optJSONObject("payload")?.optBoolean("ok", false) == true
+    }
+
+    suspend fun clearWebCache(): Boolean {
+        val resp = runCatching { sendCommand("clearWebCache", null, timeoutMs = 6_000L) }.getOrNull()
+        return resp?.optJSONObject("payload")?.optBoolean("ok", false) == true
+    }
+
     suspend fun submitRow(payload: JSONObject): JSONObject {
         val resp = sendCommand("submitRow", payload, timeoutMs = 310_000L)
         if (!resp.isNull("error") && resp.optString("error").isNotEmpty()) {

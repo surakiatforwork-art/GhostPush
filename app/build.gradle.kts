@@ -11,8 +11,8 @@ android {
         applicationId = "com.phantom.ghostpush"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "2.1.2"
+        versionCode = 10
+        versionName = "2.2.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

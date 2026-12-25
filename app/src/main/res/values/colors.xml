@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Pure flat native minimal palette (Revision 2) -->
+    <!-- Pure flat native minimal palette (Light) -->
     <color name="bg_canvas">#FFFFFF</color>
     <color name="bg_surface">#FFFFFF</color>
     <color name="bg_subtle">#F5F5F4</color>
@@ -16,6 +16,7 @@
     <color name="ink_disabled">#D4D4D8</color>
 
     <color name="brand_primary">#111111</color>
+    <color name="brand_on_primary">#FFFFFF</color>
     <color name="brand_submit">#1D4ED8</color>
 
     <color name="semantic_ok">#16A34A</color>
@@ -29,4 +30,6 @@
 
     <color name="snackbar_bg">#18181B</color>
     <color name="snackbar_action">#60A5FA</color>
+    <color name="sheet_handle">#D4D4D8</color>
+    <color name="outline_stroke">#E4E4E7</color>
 </resources>

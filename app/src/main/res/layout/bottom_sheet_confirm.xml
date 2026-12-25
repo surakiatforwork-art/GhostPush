@@ -165,7 +165,7 @@
             android:textSize="13.5sp"
             android:textStyle="bold"
             app:cornerRadius="10dp"
-            app:strokeColor="#E4E4E7"
+            app:strokeColor="@color/outline_stroke"
             app:strokeWidth="1dp" />
 
         <com.google.android.material.button.MaterialButton

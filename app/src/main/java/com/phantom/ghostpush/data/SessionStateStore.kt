@@ -1,6 +1,11 @@
 package com.phantom.ghostpush.data
 
 import android.content.Context
+import androidx.appcompat.app.AppCompatDelegate
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 data class DraftState(
     val rawText: String,
@@ -15,30 +20,90 @@ data class DraftState(
 class SessionStateStore(context: Context) {
     private val prefs = context.getSharedPreferences("ghost_push_session", Context.MODE_PRIVATE)
 
+    companion object {
+        fun todayBangkokIso(): String {
+            val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            fmt.timeZone = TimeZone.getTimeZone("Asia/Bangkok")
+            return fmt.format(Date())
+        }
+    }
+
     var lastAppSheetUrl: String
         get() = prefs.getString("last_url", "") ?: ""
         set(value) {
-            if (value.contains("appsheet.com")) {
+            if (value.isBlank()) {
+                prefs.edit().remove("last_url").apply()
+            } else if (value.contains("appsheet.com")) {
                 prefs.edit().putString("last_url", value).apply()
             }
         }
 
     var savedSyncToken: String
-        get() = prefs.getString("sync_token", "") ?: ""
+        get() {
+            val tok = prefs.getString("sync_token", "") ?: ""
+            val savedDay = prefs.getString("sync_token_day", "") ?: ""
+            // Never reuse yesterday's syncToken (causes morning HTTP 200 "please restart app" error)
+            if (tok.isNotEmpty() && savedDay != todayBangkokIso()) {
+                clearSyncToken()
+                return ""
+            }
+            return tok
+        }
         set(value) {
-            if (value.length > 20) prefs.edit().putString("sync_token", value).apply()
+            if (value.length > 20) {
+                prefs.edit()
+                    .putString("sync_token", value)
+                    .putString("sync_token_day", todayBangkokIso())
+                    .apply()
+            }
         }
 
     var savedAppVersion: String
-        get() = prefs.getString("app_version", "") ?: ""
-        set(value) {
-            if (value.isNotBlank()) prefs.edit().putString("app_version", value).apply()
+        get() {
+            val savedDay = prefs.getString("sync_token_day", "") ?: ""
+            if (savedDay != todayBangkokIso()) return ""
+            return prefs.getString("app_version", "") ?: ""
         }
+        set(value) {
+            if (value.isNotBlank()) {
+                prefs.edit()
+                    .putString("app_version", value)
+                    .putString("sync_token_day", todayBangkokIso())
+                    .apply()
+            }
+        }
+
+    fun clearSyncToken() {
+        prefs.edit()
+            .remove("sync_token")
+            .remove("sync_token_day")
+            .remove("app_version")
+            .apply()
+    }
+
+    /**
+     * Soft-resets cached AppSheet session state (token, template version, last deep hash URL)
+     * without touching Google login cookies, SKU/location cache, queue jobs, or push history.
+     */
+    fun resetAppSheetSession() {
+        prefs.edit()
+            .remove("sync_token")
+            .remove("sync_token_day")
+            .remove("app_version")
+            .remove("last_url")
+            .apply()
+    }
 
     var lastTabIsAppSheet: Boolean
         get() = prefs.getBoolean("last_tab_appsheet", false)
         set(value) {
             prefs.edit().putBoolean("last_tab_appsheet", value).apply()
+        }
+
+    var themeMode: Int
+        get() = prefs.getInt("theme_mode", AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
+        set(value) {
+            prefs.edit().putInt("theme_mode", value).apply()
         }
 
     fun saveDraft(draft: DraftState) {

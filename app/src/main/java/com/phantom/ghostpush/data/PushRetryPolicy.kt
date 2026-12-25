@@ -28,12 +28,23 @@ object PushRetryPolicy {
             return FailureKind.ALREADY_EXISTS
         }
 
-        // Stale syncToken or expired session
+        // Stale syncToken, outdated appTemplateVersion, or AppSheet HTTP 200 "please restart app"
         if (httpStatus == 401 || httpStatus == 403 ||
             msg.contains("synctoken") ||
+            msg.contains("sync token") ||
             msg.contains("unauthorized") ||
             msg.contains("session expired") ||
-            msg.contains("sign in")
+            msg.contains("sign in") ||
+            msg.contains("restart") ||
+            msg.contains("รีสตาร์ท") ||
+            msg.contains("reload") ||
+            msg.contains("newer version") ||
+            msg.contains("new version") ||
+            msg.contains("app version") ||
+            msg.contains("template version") ||
+            msg.contains("version mismatch") ||
+            msg.contains("out of date") ||
+            msg.contains("outdated")
         ) {
             return FailureKind.AUTH_REFRESH
         }

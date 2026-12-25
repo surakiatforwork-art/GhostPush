@@ -23,6 +23,9 @@ class PushRetryPolicyTest {
     fun classifiesAuthErrorsForTokenRefresh() {
         assertEquals(FailureKind.AUTH_REFRESH, PushRetryPolicy.classify(401, "Unauthorized"))
         assertEquals(FailureKind.AUTH_REFRESH, PushRetryPolicy.classify(403, "Invalid syncToken"))
+        assertEquals(FailureKind.AUTH_REFRESH, PushRetryPolicy.classify(200, "Please restart the app to get the newer version."))
+        assertEquals(FailureKind.AUTH_REFRESH, PushRetryPolicy.classify(200, "App template version mismatch"))
+        assertEquals(FailureKind.AUTH_REFRESH, PushRetryPolicy.classify(200, "Your app is out of date, reload required"))
     }
 
     @Test

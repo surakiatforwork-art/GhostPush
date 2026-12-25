@@ -27,6 +27,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -139,7 +140,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var ivNavAppSheet: ImageView
     private lateinit var tvNavAppSheet: TextView
 
-    // In-app Top Slide Sheet Alert (visible over ALL tabs, never leaves the app)
+    // In-app Bottom Slide Sheet Alert (visible over ALL tabs, never covers Capture button)
     private lateinit var inAppAlertSheet: View
     private lateinit var viewAlertDot: View
     private lateinit var tvAlertTitle: TextView
@@ -147,6 +148,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnAlertAction: TextView
     private lateinit var btnAlertClose: View
     private var alertAutoHideJob: Job? = null
+    private val expandedHistoryDates = mutableSetOf<String>()
 
     private var connectivityManager: ConnectivityManager? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
@@ -161,6 +163,8 @@ class MainActivity : AppCompatActivity() {
     private var queueWorkerRunning = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        sessionStore = SessionStateStore(this)
+        AppCompatDelegate.setDefaultNightMode(sessionStore.themeMode)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
@@ -174,14 +178,13 @@ class MainActivity : AppCompatActivity() {
         cacheRepo = SheetCacheRepository(this).apply { loadFromDisk() }
         historyStore = PushHistoryStore(this)
         queueStore = PushQueueStore(this).apply { resetStuckSendingToPending() }
-        sessionStore = SessionStateStore(this)
         bridge = AppSheetBridge { status ->
             if (status.syncToken.isNotEmpty()) sessionStore.savedSyncToken = status.syncToken
             if (status.appVersion.isNotEmpty()) sessionStore.savedAppVersion = status.appVersion
             runOnUiThread {
                 bridgeStatus = status
                 updateStatusHeader()
-                if (status.hasSchema && (status.hasSyncToken || sessionStore.savedSyncToken.isNotEmpty())) {
+                if (status.hasSchema && status.hasSyncToken) {
                     processQueueIfIdle()
                 }
             }
@@ -586,12 +589,21 @@ class MainActivity : AppCompatActivity() {
         btnMoreMenu.setOnClickListener { anchor ->
             val popup = PopupMenu(this, anchor)
             val installed = AppUpdater.installedVersion(this)
+            val themeLabel = when (sessionStore.themeMode) {
+                AppCompatDelegate.MODE_NIGHT_NO -> "สว่าง"
+                AppCompatDelegate.MODE_NIGHT_YES -> "มืด"
+                else -> "ตามระบบ"
+            }
             popup.menu.add(0, 1, 0, "อัปเดตฐานข้อมูล (${cacheRepo.locationCount} ร้าน)")
-            popup.menu.add(0, 2, 1, "ตรวจอัปเดต (v$installed)")
+            popup.menu.add(0, 2, 1, "ธีม: $themeLabel")
+            popup.menu.add(0, 3, 2, "รีสตาร์ทแอป (รีเซ็ตเซสชัน)")
+            popup.menu.add(0, 4, 3, "ตรวจอัปเดต (v$installed)")
             popup.setOnMenuItemClickListener { mi ->
                 when (mi.itemId) {
                     1 -> { refreshCache(silent = false); true }
-                    2 -> { checkForUpdates(silent = false); true }
+                    2 -> { showThemePickerDialog(); true }
+                    3 -> { confirmRestartAndResetSession(); true }
+                    4 -> { checkForUpdates(silent = false); true }
                     else -> false
                 }
             }
@@ -620,9 +632,6 @@ class MainActivity : AppCompatActivity() {
         findViewById<MaterialButton>(R.id.btnPaste).setOnClickListener {
             pasteAndParse()
         }
-        findViewById<View>(R.id.btnClearTop).setOnClickListener {
-            clearCurrentReport(showToast = true)
-        }
         findViewById<MaterialButton>(R.id.btnClearBottom).setOnClickListener {
             clearCurrentReport(showToast = true)
         }
@@ -640,7 +649,56 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    private fun showThemePickerDialog() {
+        val options = arrayOf("ตามระบบ (ค่าเริ่มต้น)", "สว่าง (Light)", "มืด (Dark)")
+        val modes = intArrayOf(
+            AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM,
+            AppCompatDelegate.MODE_NIGHT_NO,
+            AppCompatDelegate.MODE_NIGHT_YES
+        )
+        val currentIdx = modes.indexOf(sessionStore.themeMode).coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("เลือกธีมของแอป")
+            .setSingleChoiceItems(options, currentIdx) { dialog, which ->
+                val chosen = modes[which]
+                sessionStore.themeMode = chosen
+                AppCompatDelegate.setDefaultNightMode(chosen)
+                dialog.dismiss()
+            }
+            .setNegativeButton("ยกเลิก", null)
+            .show()
+    }
+
+    private fun confirmRestartAndResetSession() {
+        AlertDialog.Builder(this)
+            .setTitle("รีสตาร์ทแอปและรีเซ็ตเซสชัน")
+            .setMessage("ระบบจะล้าง syncToken, เวอร์ชันแอป และ cache ของหน้า AppSheet เพื่อให้โหลดใหม่ทั้งหมด\n\nข้อมูลพิกัด/SKU, ประวัติการส่ง และคิวงานที่ค้างอยู่จะยังอยู่ครบ")
+            .setPositiveButton("รีสตาร์ทเลย") { _, _ ->
+                lifecycleScope.launch {
+                    showInAppAlertSheet(
+                        isSuccess = true,
+                        title = "กำลังรีเซ็ตเซสชัน",
+                        body = "กำลังล้าง cache และรีสตาร์ทแอป..."
+                    )
+                    runCatching { bridge.clearWebCache() }
+                    sessionStore.resetAppSheetSession()
+                    delay(200L)
+                    val restartIntent = packageManager.getLaunchIntentForPackage(packageName)
+                    if (restartIntent != null) {
+                        restartIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                        startActivity(restartIntent)
+                    } else {
+                        recreate()
+                    }
+                    finish()
+                }
+            }
+            .setNegativeButton("ยกเลิก", null)
+            .show()
+    }
+
     private fun updateStatusHeader() {
+        // Require live syncToken captured from today's session (not yesterday's cached token!)
         val hasToken = bridgeStatus.hasSyncToken || sessionStore.savedSyncToken.isNotEmpty()
         val ready = bridgeStatus.hasSchema && hasToken
         val district = bridgeStatus.sessionUserLogin
@@ -743,9 +801,32 @@ class MainActivity : AppCompatActivity() {
         }
         view.findViewById<MaterialButton>(R.id.btnSheetConfirm).setOnClickListener {
             sheet.dismiss()
-            sendCurrentReport()
+            if (historyStore.wasSentToday(report.isoDate, report.account, report.rawBranch)) {
+                showDuplicateConfirmSheet(report)
+            } else {
+                sendCurrentReport()
+            }
         }
         sheet.show()
+    }
+
+    private fun showDuplicateConfirmSheet(report: ParsedStoreReport) {
+        val dupSheet = BottomSheetDialog(this)
+        val view = layoutInflater.inflate(R.layout.bottom_sheet_duplicate, null)
+        dupSheet.setContentView(view)
+
+        view.findViewById<TextView>(R.id.tvDupDesc).text =
+            "พบร้าน ${report.account} · ${report.rawBranch} ${report.shopName}\nวันที่ ${report.isoDate} เคยส่งสำเร็จไปแล้ว\n\nหากส่งอีกครั้งอาจทำให้เกิดข้อมูลซ้ำใน AppSheet"
+
+        view.findViewById<MaterialButton>(R.id.btnDupCancel).setOnClickListener {
+            dupSheet.dismiss()
+            showSnackbar("ยกเลิกการส่งซ้ำแล้ว")
+        }
+        view.findViewById<MaterialButton>(R.id.btnDupConfirm).setOnClickListener {
+            dupSheet.dismiss()
+            sendCurrentReport()
+        }
+        dupSheet.show()
     }
 
     private fun pasteAndParse() {
@@ -1157,14 +1238,23 @@ class MainActivity : AppCompatActivity() {
         errText: String
     ) {
         if (kind == FailureKind.AUTH_REFRESH && attemptNum < PushRetryPolicy.MAX_AUTO_ATTEMPTS) {
-            // Try refreshing fresh syncToken / version from live AppSheet before retrying
-            runCatching {
-                val freshCtx = bridge.getLiveContext()
-                val av = freshCtx.optString("appVersion", "")
-                if (av.isNotBlank()) sessionStore.savedAppVersion = av
+            // Clear stale token/version, trigger AppSheet sync/reload, then retry with same idService!
+            sessionStore.clearSyncToken()
+            val refreshed = runCatching { bridge.invalidateToken() }.getOrDefault(false)
+            if (!refreshed || attemptNum >= 2) {
+                runCatching { bridge.clearWebCache() }
+                runOnUiThread {
+                    geckoSession.loadUri(APPSHEET_URL)
+                }
             }
             val delayMs = PushRetryPolicy.backoffDelayMs(attemptNum)
-            queueStore.scheduleRetry(job.idService, delayMs, "รีเฟรชเซสชันแล้ว รอส่งซ้ำ ($errText)")
+            queueStore.scheduleRetry(job.idService, delayMs, "รีเซ็ตเซสชันแล้ว รอส่งซ้ำ ($errText)")
+            showInAppAlertSheet(
+                isSuccess = false,
+                title = "กำลังรีเฟรชเซสชัน AppSheet",
+                body = "${job.branch} ${job.shopName} · ล้าง token เก่าและกำลังดึงใหม่ให้อัตโนมัติ",
+                dotColorRes = R.color.semantic_warn_dot
+            )
             return
         }
 
@@ -1199,14 +1289,13 @@ class MainActivity : AppCompatActivity() {
         title: String,
         body: String,
         actionLabel: String? = null,
+        dotColorRes: Int? = null,
         onAction: (() -> Unit)? = null
     ) {
         runOnUiThread {
             alertAutoHideJob?.cancel()
-            val dotColor = ContextCompat.getColor(
-                this,
-                if (isSuccess) R.color.semantic_ok else R.color.semantic_err
-            )
+            val resolvedColorRes = dotColorRes ?: if (isSuccess) R.color.semantic_ok else R.color.semantic_err
+            val dotColor = ContextCompat.getColor(this, resolvedColorRes)
             viewAlertDot.backgroundTintList = ColorStateList.valueOf(dotColor)
             tvAlertTitle.text = title
             tvAlertBody.text = body
@@ -1224,7 +1313,7 @@ class MainActivity : AppCompatActivity() {
 
             inAppAlertSheet.visibility = View.VISIBLE
             inAppAlertSheet.animate().cancel()
-            inAppAlertSheet.translationY = -dp(96).toFloat()
+            inAppAlertSheet.translationY = dp(110).toFloat()
             inAppAlertSheet.alpha = 0f
             inAppAlertSheet.animate()
                 .translationY(0f)
@@ -1233,7 +1322,7 @@ class MainActivity : AppCompatActivity() {
                 .setInterpolator(DecelerateInterpolator())
                 .start()
 
-            val autoHideMs = if (isSuccess) 4500L else 12000L
+            val autoHideMs = if (isSuccess && actionLabel.isNullOrEmpty()) 4000L else 10000L
             alertAutoHideJob = lifecycleScope.launch {
                 delay(autoHideMs)
                 hideInAppAlertSheet()
@@ -1245,7 +1334,7 @@ class MainActivity : AppCompatActivity() {
         alertAutoHideJob?.cancel()
         if (inAppAlertSheet.visibility != View.VISIBLE) return
         inAppAlertSheet.animate()
-            .translationY(-dp(96).toFloat())
+            .translationY(dp(110).toFloat())
             .alpha(0f)
             .setDuration(180L)
             .withEndAction { inAppAlertSheet.visibility = View.GONE }
@@ -1344,9 +1433,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderHistory() {
-        val records = historyStore.list().take(15)
+        val records = historyStore.list()
         containerHistoryList.removeAllViews()
-        tvHistoryCount.text = if (records.isEmpty()) "" else "${records.size} ร้าน"
+        tvHistoryCount.text = if (records.isEmpty()) "" else "${records.size} ร้าน (14 วัน)"
 
         if (records.isEmpty()) {
             val empty = TextView(this).apply {
@@ -1359,22 +1448,59 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        val grouped = PushHistoryStore.groupByDateDesc(records)
+        val todayIso = SessionStateStore.todayBangkokIso()
+        val latestDateKey = grouped.keys.firstOrNull()
+
         val inflater = LayoutInflater.from(this)
         val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
         val colorOk = ContextCompat.getColor(this, R.color.semantic_ok)
         val colorErr = ContextCompat.getColor(this, R.color.semantic_err)
+        val colorDivider = ContextCompat.getColor(this, R.color.border_subtle)
 
-        for (r in records) {
-            val row = inflater.inflate(R.layout.item_history_row, containerHistoryList, false)
-            val tvTitle = row.findViewById<TextView>(R.id.tvHistoryTitle)
-            val tvSub = row.findViewById<TextView>(R.id.tvHistorySub)
-            val tvState = row.findViewById<TextView>(R.id.tvHistoryState)
+        for ((dateKey, dayRecords) in grouped) {
+            val isLatest = dateKey == latestDateKey
+            val isExpanded = isLatest || expandedHistoryDates.contains(dateKey)
 
-            tvTitle.text = "${r.branch} ${r.shopName}".trim()
-            tvSub.text = "${r.account} · ${r.matchedSkus} SKU · ${fmt.format(Date(r.timestampMs))}"
-            tvState.text = if (r.success) "สำเร็จ" else "ไม่สำเร็จ"
-            tvState.setTextColor(if (r.success) colorOk else colorErr)
-            containerHistoryList.addView(row)
+            val header = inflater.inflate(R.layout.item_history_date_header, containerHistoryList, false)
+            val tvTitle = header.findViewById<TextView>(R.id.tvDateHeaderTitle)
+            val tvCount = header.findViewById<TextView>(R.id.tvDateHeaderCount)
+            val tvChevron = header.findViewById<TextView>(R.id.tvDateHeaderChevron)
+
+            val dateLabel = if (dateKey == todayIso) "วันนี้ ($dateKey)" else dateKey
+            tvTitle.text = dateLabel
+            tvCount.text = "${dayRecords.size} ร้าน"
+            tvChevron.text = if (isExpanded) "▾" else "▸"
+
+            header.setOnClickListener {
+                if (!isLatest) {
+                    if (expandedHistoryDates.contains(dateKey)) expandedHistoryDates.remove(dateKey)
+                    else expandedHistoryDates.add(dateKey)
+                    renderHistory()
+                }
+            }
+            containerHistoryList.addView(header)
+
+            if (isExpanded) {
+                for (r in dayRecords) {
+                    val row = inflater.inflate(R.layout.item_history_row, containerHistoryList, false)
+                    val tvRowTitle = row.findViewById<TextView>(R.id.tvHistoryTitle)
+                    val tvRowSub = row.findViewById<TextView>(R.id.tvHistorySub)
+                    val tvState = row.findViewById<TextView>(R.id.tvHistoryState)
+
+                    tvRowTitle.text = "${r.branch} ${r.shopName}".trim()
+                    tvRowSub.text = "${r.account} · ${r.matchedSkus} SKU · ${fmt.format(Date(r.timestampMs))}"
+                    tvState.text = if (r.success) "สำเร็จ" else "ไม่สำเร็จ"
+                    tvState.setTextColor(if (r.success) colorOk else colorErr)
+                    containerHistoryList.addView(row)
+                }
+            }
+
+            val sep = View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+                setBackgroundColor(colorDivider)
+            }
+            containerHistoryList.addView(sep)
         }
     }
 
@@ -1492,15 +1618,27 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showSnackbar(message: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) {
-        val sb = Snackbar.make(contentFrame, message, Snackbar.LENGTH_SHORT)
-            .setBackgroundTint(ContextCompat.getColor(this, R.color.snackbar_bg))
-            .setTextColor(ContextCompat.getColor(this, R.color.bg_surface))
-        if (!actionLabel.isNullOrEmpty() && onAction != null) {
-            sb.setAction(actionLabel) { onAction() }
-                .setActionTextColor(ContextCompat.getColor(this, R.color.snackbar_action))
-                .duration = Snackbar.LENGTH_LONG
+        val lower = message.lowercase()
+        val isError = lower.contains("ไม่สำเร็จ") || lower.contains("ผิดพลาด") || lower.contains("ว่างอยู่") || lower.contains("ไม่มี")
+        val dotColor = when {
+            isError -> R.color.semantic_err
+            lower.contains("กำลัง") -> R.color.brand_submit
+            else -> R.color.semantic_ok
         }
-        sb.show()
+        val title = when {
+            isError -> "แจ้งเตือน"
+            lower.contains("บันทึกภาพ") -> "แคปหน้าจอสำเร็จ"
+            lower.contains("กำลัง") -> "กำลังดำเนินการ"
+            else -> "Ghost Push"
+        }
+        showInAppAlertSheet(
+            isSuccess = !isError,
+            title = title,
+            body = message,
+            actionLabel = actionLabel,
+            dotColorRes = dotColor,
+            onAction = onAction
+        )
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

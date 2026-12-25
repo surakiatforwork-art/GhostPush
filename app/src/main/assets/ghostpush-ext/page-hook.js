@@ -45,10 +45,15 @@
   }
 
   function scanOnceForToken() {
-    if (capturedSyncToken) return;
     try {
-      for (const e of performance.getEntriesByType("resource")) {
-        if (e.name && e.name.includes("appsheet.com")) inspectUrl(e.name);
+      const entries = performance.getEntriesByType("resource");
+      // Scan from newest to oldest so we always pick up the freshest syncToken & appTemplateVersion
+      for (let i = entries.length - 1; i >= 0; i--) {
+        const e = entries[i];
+        if (e && e.name && e.name.includes("appsheet.com")) {
+          inspectUrl(e.name);
+          if (capturedSyncToken) break;
+        }
       }
     } catch (_) {}
   }
@@ -91,10 +96,11 @@
       }
     }, location.origin);
 
-    // Stop polling once both schema and syncToken are ready (zero background jank!)
-    if (hasSchema && capturedSyncToken && statusInterval) {
+    // Once ready, slow polling down to 8s so later AppSheet syncs/version bumps still propagate
+    if (hasSchema && capturedSyncToken && statusInterval && !window.__gpSlowPoll) {
+      window.__gpSlowPoll = true;
       clearInterval(statusInterval);
-      statusInterval = null;
+      statusInterval = setInterval(() => emitStatus(false), 8000);
     }
   }
 
@@ -107,14 +113,13 @@
       if (init && typeof init.body === "string") inspectTextForToken(init.body);
     } catch (_) {}
     const p = origFetch.apply(this, arguments);
-    if (!capturedSyncToken && (urlStr.includes("appsheet.com") || urlStr.startsWith("/api/"))) {
+    if (urlStr.includes("appsheet.com") || urlStr.startsWith("/api/")) {
       p.then((resp) => {
         try {
           const hTok = resp.headers.get("x-appsheet-sync-token") || resp.headers.get("sync-token");
           if (hTok) trySetToken(hTok);
           const ct = resp.headers.get("content-type") || "";
           const cl = Number(resp.headers.get("content-length") || "0");
-          // Skip cloning huge >1MB template payloads to prevent mobile RAM spikes
           if (ct.includes("json") && (cl === 0 || cl < 1_000_000)) {
             resp.clone().text().then((t) => {
               if (!t) return;
@@ -140,20 +145,18 @@
   XMLHttpRequest.prototype.send = function(body) {
     try {
       if (typeof body === "string") inspectTextForToken(body);
-      if (!capturedSyncToken) {
-        this.addEventListener("load", function() {
-          try {
-            if (this.__gpUrl && (this.__gpUrl.includes("appsheet.com") || this.__gpUrl.startsWith("/api/"))) {
-              const ct = this.getResponseHeader("content-type") || "";
-              if (ct.includes("json") && typeof this.responseText === "string") {
-                const t = this.responseText;
-                if (t.length < 3_000_000) inspectTextForToken(t);
-                else inspectTextForToken(t.slice(0, 20000) + t.slice(-20000));
-              }
+      this.addEventListener("load", function() {
+        try {
+          if (this.__gpUrl && (this.__gpUrl.includes("appsheet.com") || this.__gpUrl.startsWith("/api/"))) {
+            const ct = this.getResponseHeader("content-type") || "";
+            if (ct.includes("json") && typeof this.responseText === "string") {
+              const t = this.responseText;
+              if (t.length < 3_000_000) inspectTextForToken(t);
+              else inspectTextForToken(t.slice(0, 20000) + t.slice(-20000));
             }
-          } catch (_) {}
-        });
-      }
+          }
+        } catch (_) {}
+      });
     } catch (_) {}
     return origSend.apply(this, arguments);
   };
@@ -255,11 +258,56 @@
     };
   }
 
+  async function invalidateAndSync() {
+    capturedSyncToken = "";
+    capturedAppVersion = "";
+    try { performance.clearResourceTimings(); } catch (_) {}
+    emitStatus(true);
+    try {
+      const syncBtn = document.querySelector(
+        "[data-testonly-action='Sync'], [aria-label*='Sync'], [title*='Sync'], .SyncButton"
+      );
+      if (syncBtn && typeof syncBtn.click === "function") {
+        syncBtn.click();
+        return { ok: true, triggered: "syncButton" };
+      }
+    } catch (_) {}
+    return { ok: true, triggered: "clearedOnly" };
+  }
+
+  async function clearAppSheetCacheOnly() {
+    capturedSyncToken = "";
+    capturedAppVersion = "";
+    try { performance.clearResourceTimings(); } catch (_) {}
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister().catch(() => {})));
+      }
+    } catch (_) {}
+    try {
+      if (window.caches && window.caches.keys) {
+        const keys = await window.caches.keys();
+        await Promise.all(keys.map((k) => window.caches.delete(k).catch(() => {})));
+      }
+    } catch (_) {}
+    try { sessionStorage.clear(); } catch (_) {}
+    return { ok: true };
+  }
+
   async function submitRow(payload) {
+    scanOnceForToken();
     const token = capturedSyncToken || String(payload.fallbackSyncToken || "");
     if (!token) {
-      throw new Error("ยังไม่มี syncToken — กรุณาเปิดแท็บ AppSheet แล้วกด Sync 1 ครั้งก่อนส่ง");
+      throw new Error("ยังไม่มี syncToken สดของวันนี้ — กำลังรอหน้า AppSheet ซิงค์สักครู่");
     }
+    const liveVersion = String(
+      capturedAppVersion ||
+      window.AppState?.AppTemplate?.Version ||
+      window.AppModel?.localState?.appTemplateVersion ||
+      payload.appVersion ||
+      ""
+    );
     const nowIso = new Date().toISOString();
     const qs = new URLSearchParams({
       tzOffset: "-420",
@@ -268,8 +316,8 @@
       checkCache: "true",
       locale: "en-US",
       location: "null, null",
-      appTemplateVersion: String(payload.appVersion || capturedAppVersion || ""),
-      localVersion: String(payload.appVersion || capturedAppVersion || ""),
+      appTemplateVersion: liveVersion,
+      localVersion: liveVersion,
       timestamp: nowIso,
       requestStartTime: nowIso,
       lastSyncTime: String(payload.lastSyncTime || nowIso),
@@ -528,6 +576,12 @@
         reply("previewReply", insertLocalPreviewAndOpenDetail(msg.payload));
       } else if (msg.type === "closePreview") {
         reply("closePreviewReply", closeDetailOverlay());
+      } else if (msg.type === "invalidateToken") {
+        const res = await invalidateAndSync();
+        reply("invalidateTokenReply", res);
+      } else if (msg.type === "clearWebCache") {
+        const res = await clearAppSheetCacheOnly();
+        reply("clearWebCacheReply", res);
       } else if (msg.type === "submitRow") {
         const res = await submitRow(msg.payload);
         reply("submitReply", res);
