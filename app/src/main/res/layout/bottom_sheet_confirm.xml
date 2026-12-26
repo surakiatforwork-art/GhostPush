@@ -3,25 +3,18 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@color/bg_surface"
     android:orientation="vertical"
     android:paddingHorizontal="20dp"
-    android:paddingTop="12dp"
+    android:paddingTop="20dp"
     android:paddingBottom="24dp">
 
-    <View
-        android:layout_width="34dp"
-        android:layout_height="4dp"
-        android:layout_gravity="center_horizontal"
-        android:layout_marginBottom="16dp"
-        android:background="@drawable/bg_sheet_handle" />
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="ยืนยันการส่งข้อมูล"
         android:textColor="@color/ink_primary"
-        android:textSize="16sp"
+        android:textSize="20sp"
         android:textStyle="bold" />
 
     <!-- Row 1: Branch -->
@@ -30,14 +23,14 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
         android:orientation="horizontal"
-        android:paddingVertical="9dp">
+        android:paddingVertical="11dp">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="สาขา"
             android:textColor="@color/ink_muted"
-            android:textSize="13sp" />
+            android:textSize="14sp" />
 
         <TextView
             android:id="@+id/tvConfirmBranch"
@@ -47,7 +40,7 @@
             android:layout_weight="1"
             android:gravity="end"
             android:textColor="@color/ink_primary"
-            android:textSize="13sp"
+            android:textSize="14sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -58,14 +51,14 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:paddingVertical="9dp">
+        android:paddingVertical="11dp">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Account / วันที่"
             android:textColor="@color/ink_muted"
-            android:textSize="13sp" />
+            android:textSize="14sp" />
 
         <TextView
             android:id="@+id/tvConfirmAccountDate"
@@ -75,7 +68,7 @@
             android:layout_weight="1"
             android:gravity="end"
             android:textColor="@color/ink_primary"
-            android:textSize="13sp" />
+            android:textSize="14sp" />
     </LinearLayout>
 
     <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/border_subtle" />
@@ -85,14 +78,14 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:paddingVertical="9dp">
+        android:paddingVertical="11dp">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="รายการสั่งเพิ่ม"
             android:textColor="@color/ink_muted"
-            android:textSize="13sp" />
+            android:textSize="14sp" />
 
         <TextView
             android:id="@+id/tvConfirmOrders"
@@ -102,7 +95,7 @@
             android:layout_weight="1"
             android:gravity="end"
             android:textColor="@color/ink_primary"
-            android:textSize="13sp"
+            android:textSize="14sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -113,14 +106,14 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:paddingVertical="9dp">
+        android:paddingVertical="11dp">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="พิกัด"
             android:textColor="@color/ink_muted"
-            android:textSize="13sp" />
+            android:textSize="14sp" />
 
         <TextView
             android:id="@+id/tvConfirmGps"
@@ -155,24 +148,26 @@
             android:id="@+id/btnSheetCancel"
             style="@style/Widget.Material3.Button.OutlinedButton"
             android:layout_width="0dp"
-            android:layout_height="46dp"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
             android:layout_marginEnd="10dp"
             android:layout_weight="1"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:text="ยกเลิก"
-            android:textColor="@color/ink_secondary"
+            android:textColor="@color/ink_primary"
             android:textSize="13.5sp"
             android:textStyle="bold"
-            app:cornerRadius="10dp"
+            app:cornerRadius="8dp"
             app:strokeColor="@color/outline_stroke"
             app:strokeWidth="1dp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnSheetConfirm"
             android:layout_width="0dp"
-            android:layout_height="46dp"
-            android:layout_weight="1.5"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:layout_weight="1"
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:text="ส่งข้อมูล"
@@ -180,7 +175,7 @@
             android:textSize="14sp"
             android:textStyle="bold"
             app:backgroundTint="@color/brand_submit"
-            app:cornerRadius="10dp"
+            app:cornerRadius="8dp"
             app:elevation="0dp" />
     </LinearLayout>
 </LinearLayout>

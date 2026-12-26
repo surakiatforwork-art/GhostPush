@@ -25,7 +25,8 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:textColor="@color/ink_primary"
-                android:textSize="14sp" />
+                android:textSize="14sp"
+                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tvHistorySub"

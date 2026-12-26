@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Ghost Push Stitch Design System (Light) -->
-    <color name="bg_canvas">#FFFFFF</color>
+    <!-- Ghost Push Cobalt Precision (Light) -->
+    <color name="bg_canvas">#F8FAFC</color>
     <color name="bg_surface">#FFFFFF</color>
-    <color name="bg_subtle">#F4F4F5</color>
+    <color name="bg_subtle">#EDF2F8</color>
     <color name="bg_notice">#FFFBEB</color>
-    <color name="border_hairline">#E4E4E7</color>
-    <color name="border_subtle">#E4E4E7</color>
+    <color name="border_hairline">#DCE3ED</color>
+    <color name="border_subtle">#E2E8F0</color>
     <color name="border_notice">#FDE68A</color>
 
-    <color name="ink_primary">#111111</color>
-    <color name="ink_secondary">#52525B</color>
-    <color name="ink_muted">#52525B</color>
-    <color name="ink_faint">#71717A</color>
-    <color name="ink_disabled">#D4D4D8</color>
+    <color name="ink_primary">#0F172A</color>
+    <color name="ink_secondary">#334155</color>
+    <color name="ink_muted">#475569</color>
+    <color name="ink_faint">#64748B</color>
+    <color name="ink_disabled">#CBD5E1</color>
 
     <color name="brand_primary">#1D4ED8</color>
     <color name="brand_on_primary">#FFFFFF</color>
@@ -31,6 +31,6 @@
 
     <color name="snackbar_bg">#18181B</color>
     <color name="snackbar_action">#60A5FA</color>
-    <color name="sheet_handle">#D4D4D8</color>
-    <color name="outline_stroke">#E4E4E7</color>
+    <color name="sheet_handle">#CBD5E1</color>
+    <color name="outline_stroke">#94A3B8</color>
 </resources>

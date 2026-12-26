@@ -24,6 +24,14 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
+        <ImageView
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginEnd="8dp"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter"
+            android:src="@mipmap/ic_launcher" />
+
         <TextView
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -75,8 +83,8 @@
             android:layout_height="wrap_content"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="เมนูเพิ่มเติม"
-            android:minWidth="40dp"
-            android:minHeight="40dp"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
             android:padding="10dp"
             android:src="@drawable/ic_more_vert" />
     </LinearLayout>
@@ -272,7 +280,7 @@
                             android:textSize="14.5sp"
                             android:textStyle="bold"
                             app:backgroundTint="@color/brand_submit"
-                            app:cornerRadius="10dp"
+                            app:cornerRadius="8dp"
                             app:elevation="0dp"
                             app:icon="@drawable/ic_clipboard"
                             app:iconGravity="textStart"
@@ -558,7 +566,7 @@
                         android:textSize="14sp"
                         android:textStyle="bold"
                         app:backgroundTint="@color/brand_submit"
-                        app:cornerRadius="10dp"
+                        app:cornerRadius="8dp"
                         app:elevation="0dp" />
                 </LinearLayout>
             </LinearLayout>

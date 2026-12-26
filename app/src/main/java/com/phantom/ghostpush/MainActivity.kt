@@ -28,14 +28,13 @@ import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.tabs.TabLayout
 import com.phantom.ghostpush.bridge.AppSheetBridge
@@ -492,7 +491,7 @@ class MainActivity : AppCompatActivity() {
             ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
                 val res = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
                 runOnUiThread {
-                    AlertDialog.Builder(this@MainActivity)
+                    MaterialAlertDialogBuilder(this@MainActivity)
                         .setTitle(prompt.title ?: "AppSheet")
                         .setMessage(prompt.message ?: "")
                         .setPositiveButton("ตกลง") { _, _ -> res.complete(prompt.dismiss()) }
@@ -508,7 +507,7 @@ class MainActivity : AppCompatActivity() {
             ): GeckoResult<GeckoSession.PromptDelegate.PromptResponse> {
                 val res = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
                 runOnUiThread {
-                    AlertDialog.Builder(this@MainActivity)
+                    MaterialAlertDialogBuilder(this@MainActivity)
                         .setTitle(prompt.title ?: "ยืนยัน")
                         .setMessage(prompt.message ?: "")
                         .setPositiveButton("ตกลง") { _, _ ->
@@ -531,7 +530,7 @@ class MainActivity : AppCompatActivity() {
                 val choices = prompt.choices
                 val labels = choices.map { it.label ?: "" }.toTypedArray()
                 runOnUiThread {
-                    AlertDialog.Builder(this@MainActivity)
+                    MaterialAlertDialogBuilder(this@MainActivity)
                         .setTitle(prompt.title ?: "เลือกรายการ")
                         .setItems(labels) { _, which ->
                             res.complete(prompt.confirm(choices[which]))
@@ -684,7 +683,7 @@ class MainActivity : AppCompatActivity() {
             AppCompatDelegate.MODE_NIGHT_YES
         )
         val currentIdx = modes.indexOf(sessionStore.themeMode).coerceAtLeast(0)
-        AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder(this)
             .setTitle("เลือกธีมของแอป")
             .setSingleChoiceItems(options, currentIdx) { dialog, which ->
                 val chosen = modes[which]
@@ -697,7 +696,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun confirmRestartAndResetSession() {
-        AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder(this)
             .setTitle("รีสตาร์ทแอปและรีเซ็ตเซสชัน")
             .setMessage("ระบบจะล้าง syncToken, เวอร์ชันแอป และ cache ของหน้า AppSheet เพื่อให้โหลดใหม่ทั้งหมด\n\nข้อมูลพิกัด/SKU, ประวัติการส่ง และคิวงานที่ค้างอยู่จะยังอยู่ครบ")
             .setPositiveButton("รีสตาร์ทเลย") { _, _ ->
@@ -791,9 +790,10 @@ class MainActivity : AppCompatActivity() {
             showSnackbar("ไม่มีพิกัด GPS สำหรับร้านนี้")
             return
         }
-        val sheet = BottomSheetDialog(this)
         val view = layoutInflater.inflate(R.layout.bottom_sheet_confirm, null)
-        sheet.setContentView(view)
+        val sheet = MaterialAlertDialogBuilder(this)
+            .setView(android.widget.ScrollView(this).apply { addView(view) })
+            .create()
 
         view.findViewById<TextView>(R.id.tvConfirmBranch).text =
             "${report.rawBranch} ${report.shopName}".trim()
@@ -844,9 +844,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showDuplicateConfirmSheet(report: ParsedStoreReport) {
-        val dupSheet = BottomSheetDialog(this)
         val view = layoutInflater.inflate(R.layout.bottom_sheet_duplicate, null)
-        dupSheet.setContentView(view)
+        val dupSheet = MaterialAlertDialogBuilder(this)
+            .setView(android.widget.ScrollView(this).apply { addView(view) })
+            .create()
 
         view.findViewById<TextView>(R.id.tvDupDesc).text =
             "พบร้าน ${report.account} · ${report.rawBranch} ${report.shopName}\nวันที่ ${report.isoDate} เคยส่งสำเร็จไปแล้ว\n\nหากส่งอีกครั้งอาจทำให้เกิดข้อมูลซ้ำใน AppSheet"
@@ -1731,7 +1732,7 @@ class MainActivity : AppCompatActivity() {
                 append(release.notes.take(400))
             }
         }
-        AlertDialog.Builder(this)
+        MaterialAlertDialogBuilder(this)
             .setTitle("พบอัปเดตใหม่ v${release.version}")
             .setMessage(msg)
             .setPositiveButton("ดาวน์โหลดและติดตั้ง") { _, _ ->

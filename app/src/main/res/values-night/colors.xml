@@ -1,24 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Ghost Push Stitch Design System (Dark) -->
-    <color name="bg_canvas">#0B0B0D</color>
-    <color name="bg_surface">#141417</color>
-    <color name="bg_subtle">#1C1C21</color>
+    <!-- Ghost Push Cobalt Precision (Dark) -->
+    <color name="bg_canvas">#0B0F17</color>
+    <color name="bg_surface">#141C29</color>
+    <color name="bg_subtle">#1B2738</color>
     <color name="bg_notice">#261B0A</color>
-    <color name="border_hairline">#27272A</color>
-    <color name="border_subtle">#27272A</color>
+    <color name="border_hairline">#2D3B50</color>
+    <color name="border_subtle">#2D3B50</color>
     <color name="border_notice">#453214</color>
 
-    <color name="ink_primary">#F4F4F5</color>
-    <color name="ink_secondary">#C4C4CC</color>
-    <color name="ink_muted">#A1A1AA</color>
-    <color name="ink_faint">#71717A</color>
-    <color name="ink_disabled">#3F3F46</color>
+    <color name="ink_primary">#F1F5F9</color>
+    <color name="ink_secondary">#CBD5E1</color>
+    <color name="ink_muted">#A9B8CB</color>
+    <color name="ink_faint">#94A3B8</color>
+    <color name="ink_disabled">#475569</color>
 
-    <color name="brand_primary">#3B82F6</color>
-    <color name="brand_on_primary">#0B0B0D</color>
-    <color name="brand_submit">#3B82F6</color>
-    <color name="brand_on_submit">#0B0B0D</color>
+    <color name="brand_primary">#93B4FF</color>
+    <color name="brand_on_primary">#0B0F17</color>
+    <color name="brand_submit">#93B4FF</color>
+    <color name="brand_on_submit">#0B0F17</color>
 
     <color name="semantic_ok">#22C55E</color>
     <color name="semantic_ok_bg">#0F2417</color>
@@ -31,6 +31,6 @@
 
     <color name="snackbar_bg">#27272A</color>
     <color name="snackbar_action">#60A5FA</color>
-    <color name="sheet_handle">#3F3F46</color>
-    <color name="outline_stroke">#27272A</color>
+    <color name="sheet_handle">#475569</color>
+    <color name="outline_stroke">#64748B</color>
 </resources>
