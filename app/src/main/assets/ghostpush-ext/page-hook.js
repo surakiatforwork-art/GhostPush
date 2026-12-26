@@ -224,7 +224,7 @@
   function getLiveContext(reqPayload) {
     const model = window.AppModel;
     const state = window.AppState;
-    const schema = model?.appTemplate?._schemasByTableName?.["raw data push"];
+    const schema = findRawDataPushSchema(model);
     if (!schema || !Array.isArray(schema._allBaseTableAttributes)) {
       throw new Error("ยังไม่ได้เปิดหน้า SmoothE MCA หรือยังโหลดข้อมูลแอปไม่เสร็จ");
     }
@@ -545,12 +545,9 @@
 
   function insertLocalPreviewAndOpenDetail(payload) {
     const model = window.AppModel;
-    const t = Array.isArray(model?.Tables)
-      ? model.Tables.find((x) => x && x.Name === "RAW DATA PUSH")
-      : null;
-    const schema = model?.appTemplate?._schemasByTableName?.["raw data push"];
-    if (!t || !Array.isArray(t.Rows) || !schema?._allBaseTableAttributes) {
-      return { ok: false, reason: "RAW DATA PUSH table not loaded" };
+    const schema = findRawDataPushSchema(model);
+    if (!schema?._allBaseTableAttributes?.length) {
+      return { ok: false, reason: "RAW DATA PUSH schema not loaded" };
     }
     const rowArr = payload.row;
     const idService = String(payload.idService || "").trim();
@@ -558,9 +555,13 @@
       return { ok: false, reason: "missing row or idService" };
     }
 
-    let maxRowNum = t.Rows.length;
-    for (let i = Math.max(0, t.Rows.length - 30); i < t.Rows.length; i++) {
-      const n = Number(t.Rows[i]?._RowNumber);
+    const t = Array.isArray(model?.Tables)
+      ? model.Tables.find((x) => x && String(x.Name || "").toUpperCase() === "RAW DATA PUSH")
+      : null;
+    const existingRows = Array.isArray(t?.Rows) ? t.Rows : [];
+    let maxRowNum = existingRows.length;
+    for (let i = Math.max(0, existingRows.length - 30); i < existingRows.length; i++) {
+      const n = Number(existingRows[i]?._RowNumber);
       if (Number.isFinite(n) && n > maxRowNum) maxRowNum = n;
     }
     const rowObj = {};
@@ -570,9 +571,10 @@
       rowObj[colName] = idx === 0 && !rowArr[idx] ? String(maxRowNum + 1) : String(rowArr[idx] ?? "");
     });
 
-    // Quietly update in-memory table WITHOUT touching location.hash (prevents AppSheet SPA reload!)
-    const targetTables = (model.Tables || []).filter(
-      (tbl) => tbl && Array.isArray(tbl.Rows) && (tbl.Name === "RAW DATA PUSH" || tbl.SliceSource === "RAW DATA PUSH")
+    // Quietly update in-memory table if loaded WITHOUT touching location.hash (prevents AppSheet SPA reload!)
+    const targetTables = (model?.Tables || []).filter(
+      (tbl) => tbl && Array.isArray(tbl.Rows) &&
+        (String(tbl.Name || "").toUpperCase() === "RAW DATA PUSH" || String(tbl.SliceSource || "").toUpperCase() === "RAW DATA PUSH")
     );
     for (const tbl of targetTables) {
       const existingIdx = tbl.Rows.findIndex((r) => r && r["id service"] === idService);

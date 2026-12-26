@@ -2,7 +2,13 @@ const port = browser.runtime.connectNative("ghostpush");
 
 function findAppSheetTab() {
   return browser.tabs.query({}).then((tabs) => {
-    return tabs.find((t) => t.url && t.url.includes("appsheet.com/start/")) || tabs[0] || null;
+    if (!Array.isArray(tabs) || tabs.length === 0) return null;
+    const appTabs = tabs.filter((t) => t && t.url && t.url.includes("appsheet.com/start/"));
+    // Prefer active AppSheet tab, or the most recently opened AppSheet tab (avoids stale zombie tabs)
+    const activeApp = appTabs.find((t) => t.active);
+    if (activeApp) return activeApp;
+    if (appTabs.length > 0) return appTabs[appTabs.length - 1];
+    return tabs.find((t) => t && t.active) || tabs[tabs.length - 1] || null;
   });
 }
 

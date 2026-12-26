@@ -37,7 +37,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.snackbar.Snackbar
 import com.google.android.material.tabs.TabLayout
 import com.phantom.ghostpush.bridge.AppSheetBridge
 import com.phantom.ghostpush.bridge.BridgeStatus
@@ -158,6 +157,7 @@ class MainActivity : AppCompatActivity() {
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     private var bridgeStatus = BridgeStatus()
+    private var statusHandler: ((BridgeStatus) -> Unit)? = null
     private var currentReport: ParsedStoreReport? = null
     private var currentGps: String = ""
     private var currentGpsSource: String = ""
@@ -182,10 +182,14 @@ class MainActivity : AppCompatActivity() {
         cacheRepo = SheetCacheRepository(this).apply { loadFromDisk() }
         historyStore = PushHistoryStore(this)
         queueStore = PushQueueStore(this).apply { resetStuckSendingToPending() }
-        val statusHandler: (BridgeStatus) -> Unit = { status ->
+
+        bindViews()
+
+        val handler: (BridgeStatus) -> Unit = { status ->
             if (status.syncToken.isNotEmpty()) sessionStore.savedSyncToken = status.syncToken
             if (status.appVersion.isNotEmpty()) sessionStore.savedAppVersion = status.appVersion
             runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
                 bridgeStatus = status
                 updateStatusHeader()
                 if (status.hasSchema && status.hasSyncToken) {
@@ -193,13 +197,13 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        statusHandler = handler
         bridge = sharedBridge?.also {
-            it.setStatusListener(statusHandler)
-        } ?: AppSheetBridge(statusHandler).also {
+            it.setStatusListener(handler)
+        } ?: AppSheetBridge(handler).also {
             sharedBridge = it
         }
 
-        bindViews()
         setupGeckoView()
         setupActions()
         registerNetworkMonitor()
@@ -241,7 +245,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        alertAutoHideJob?.cancel()
         unregisterNetworkMonitor()
+        sharedBridge?.clearStatusListener(statusHandler)
+        statusHandler = null
+        runCatching {
+            if (::geckoView.isInitialized) geckoView.releaseSession()
+            if (::geckoSession.isInitialized) geckoSession.close()
+        }
         super.onDestroy()
     }
 
@@ -697,6 +708,7 @@ class MainActivity : AppCompatActivity() {
                         body = "กำลังล้าง cache และรีสตาร์ทแอป..."
                     )
                     runCatching { bridge.clearWebCache() }
+                    bridge.resetLastStatus()
                     sessionStore.resetAppSheetSession()
                     delay(200L)
                     val restartIntent = packageManager.getLaunchIntentForPackage(packageName)
@@ -714,6 +726,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateStatusHeader() {
+        if (isFinishing || isDestroyed || !::viewStatusDot.isInitialized || !::tvStatusBadge.isInitialized) return
         // Require live syncToken captured from today's session (not yesterday's cached token!)
         val hasToken = bridgeStatus.hasSyncToken || sessionStore.savedSyncToken.isNotEmpty()
         val ready = bridgeStatus.hasSchema && hasToken
@@ -802,6 +815,8 @@ class MainActivity : AppCompatActivity() {
         }
         if (historyStore.wasSentToday(report.isoDate, report.account, report.rawBranch)) {
             warnings.add("* ร้านนี้เคยส่งสำเร็จแล้วในวันที่ ${report.isoDate}")
+        } else if (queueStore.hasQueuedOrActive(report.isoDate, report.account, report.rawBranch)) {
+            warnings.add("* ร้านนี้กำลังอยู่ในคิวส่งของวันที่ ${report.isoDate}")
         }
 
         val tvConfirmWarn = view.findViewById<TextView>(R.id.tvConfirmWarning)
@@ -817,7 +832,9 @@ class MainActivity : AppCompatActivity() {
         }
         view.findViewById<MaterialButton>(R.id.btnSheetConfirm).setOnClickListener {
             sheet.dismiss()
-            if (historyStore.wasSentToday(report.isoDate, report.account, report.rawBranch)) {
+            if (historyStore.wasSentToday(report.isoDate, report.account, report.rawBranch) ||
+                queueStore.hasQueuedOrActive(report.isoDate, report.account, report.rawBranch)
+            ) {
                 showDuplicateConfirmSheet(report)
             } else {
                 sendCurrentReport()
@@ -1309,6 +1326,7 @@ class MainActivity : AppCompatActivity() {
         onAction: (() -> Unit)? = null
     ) {
         runOnUiThread {
+            if (isFinishing || isDestroyed || !::inAppAlertSheet.isInitialized) return@runOnUiThread
             alertAutoHideJob?.cancel()
             val resolvedColorRes = dotColorRes ?: if (isSuccess) R.color.semantic_ok else R.color.semantic_err
             val dotColor = ContextCompat.getColor(this, resolvedColorRes)

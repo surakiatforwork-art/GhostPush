@@ -18,7 +18,7 @@ data class BridgeStatus(
 )
 
 class AppSheetBridge(
-    @Volatile private var onStatus: (BridgeStatus) -> Unit
+    @Volatile private var onStatus: ((BridgeStatus) -> Unit)? = null
 ) : WebExtension.PortDelegate {
 
     @Volatile
@@ -35,6 +35,16 @@ class AppSheetBridge(
         if (lastStatus.hasSchema || lastStatus.hasSyncToken || lastStatus.sessionUserLogin.isNotEmpty()) {
             listener(lastStatus)
         }
+    }
+
+    fun clearStatusListener(expected: ((BridgeStatus) -> Unit)? = null) {
+        if (expected == null || onStatus === expected) {
+            onStatus = null
+        }
+    }
+
+    fun resetLastStatus() {
+        lastStatus = BridgeStatus()
     }
 
     fun attachPort(newPort: WebExtension.Port) {
@@ -62,7 +72,7 @@ class AppSheetBridge(
                 sessionUserLogin = p.optString("sessionUserLogin", "")
             )
             lastStatus = status
-            onStatus(status)
+            onStatus?.invoke(status)
             return
         }
         val reqId = obj.optString("reqId")

@@ -1,6 +1,7 @@
 package com.phantom.ghostpush.data
 
 import android.content.Context
+import com.phantom.ghostpush.parser.ClipboardReportParser
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -94,8 +95,13 @@ class PushHistoryStore(context: Context) {
     }
 
     fun wasSentToday(isoDate: String, account: String, branch: String): Boolean {
-        return list().any {
-            it.success && it.isoDate == isoDate && it.account == account && it.branch == branch
+        val wantAcc = ClipboardReportParser.canonicalAccount(account)
+        val wantBr = ClipboardReportParser.branchKey(branch)
+        return list().any { r ->
+            r.success &&
+                r.isoDate == isoDate &&
+                ClipboardReportParser.canonicalAccount(r.account) == wantAcc &&
+                ClipboardReportParser.branchKey(r.branch) == wantBr
         }
     }
 
