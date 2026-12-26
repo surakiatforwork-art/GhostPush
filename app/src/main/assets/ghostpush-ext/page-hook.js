@@ -70,13 +70,49 @@
     return "";
   }
 
+  function findRawDataPushSchema(model) {
+    try {
+      const map = model?.appTemplate?._schemasByTableName;
+      if (map && typeof map === "object") {
+        if (map["raw data push"]?._allBaseTableAttributes?.length) {
+          return map["raw data push"];
+        }
+        for (const [k, v] of Object.entries(map)) {
+          if (k && k.trim().toLowerCase() === "raw data push" && v?._allBaseTableAttributes?.length) {
+            return v;
+          }
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function decodeAppVersionFromToken(tok) {
+    try {
+      const parts = String(tok || "").split(".");
+      if (parts.length < 2) return "";
+      const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+      const json = JSON.parse(atob(b64));
+      return json && json.appVersion ? String(json.appVersion) : "";
+    } catch (_) {
+      return "";
+    }
+  }
+
   function emitStatus(force = false) {
     scanOnceForToken();
     const model = window.AppModel;
     const state = window.AppState;
-    const hasSchema = Boolean(model?.appTemplate?._schemasByTableName?.["raw data push"]?._allBaseTableAttributes?.length);
-    const colCount = hasSchema ? model.appTemplate._schemasByTableName["raw data push"]._allBaseTableAttributes.length : 0;
-    const appVersion = String(capturedAppVersion || state?.AppTemplate?.Version || model?.localState?.appTemplateVersion || "");
+    const schema = findRawDataPushSchema(model);
+    const hasSchema = Boolean(schema?._allBaseTableAttributes?.length);
+    const colCount = hasSchema ? schema._allBaseTableAttributes.length : 0;
+    const appVersion = String(
+      capturedAppVersion ||
+      state?.AppTemplate?.Version ||
+      model?.localState?.appTemplateVersion ||
+      decodeAppVersionFromToken(capturedSyncToken) ||
+      ""
+    );
     const userLogin = readSessionUserLogin(model);
     const key = `${hasSchema}|${Boolean(capturedSyncToken)}|${colCount}|${appVersion}|${userLogin}`;
     if (!force && key === lastEmittedKey) return;

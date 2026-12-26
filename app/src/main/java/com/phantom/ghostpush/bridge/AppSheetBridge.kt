@@ -18,18 +18,32 @@ data class BridgeStatus(
 )
 
 class AppSheetBridge(
-    private val onStatus: (BridgeStatus) -> Unit
+    @Volatile private var onStatus: (BridgeStatus) -> Unit
 ) : WebExtension.PortDelegate {
 
     @Volatile
     private var port: WebExtension.Port? = null
+    @Volatile
+    var lastStatus: BridgeStatus = BridgeStatus()
+        private set
     private val pending = ConcurrentHashMap<String, CompletableDeferred<JSONObject>>()
 
     val isConnected: Boolean get() = port != null
 
+    fun setStatusListener(listener: (BridgeStatus) -> Unit) {
+        onStatus = listener
+        if (lastStatus.hasSchema || lastStatus.hasSyncToken || lastStatus.sessionUserLogin.isNotEmpty()) {
+            listener(lastStatus)
+        }
+    }
+
     fun attachPort(newPort: WebExtension.Port) {
         port = newPort
         newPort.setDelegate(this)
+    }
+
+    suspend fun pingStatus() {
+        runCatching { sendCommand("getStatus", null, timeoutMs = 4_000L) }
     }
 
     override fun onPortMessage(message: Any, port: WebExtension.Port) {
@@ -39,16 +53,16 @@ class AppSheetBridge(
         }
         if (obj.optString("type") == "status") {
             val p = obj.optJSONObject("payload") ?: return
-            onStatus(
-                BridgeStatus(
-                    hasSchema = p.optBoolean("hasSchema", false),
-                    hasSyncToken = p.optBoolean("hasSyncToken", false),
-                    syncToken = p.optString("syncToken", ""),
-                    appVersion = p.optString("appVersion", ""),
-                    columnCount = p.optInt("columnCount", 0),
-                    sessionUserLogin = p.optString("sessionUserLogin", "")
-                )
+            val status = BridgeStatus(
+                hasSchema = p.optBoolean("hasSchema", false),
+                hasSyncToken = p.optBoolean("hasSyncToken", false),
+                syncToken = p.optString("syncToken", ""),
+                appVersion = p.optString("appVersion", ""),
+                columnCount = p.optInt("columnCount", 0),
+                sessionUserLogin = p.optString("sessionUserLogin", "")
             )
+            lastStatus = status
+            onStatus(status)
             return
         }
         val reqId = obj.optString("reqId")

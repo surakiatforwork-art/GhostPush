@@ -82,6 +82,7 @@ class MainActivity : AppCompatActivity() {
         private const val EXT_URI = "resource://android/assets/ghostpush-ext/"
         private const val EXT_ID = "ghostpush@phantom.local"
         private var sharedRuntime: GeckoRuntime? = null
+        private var sharedBridge: AppSheetBridge? = null
     }
 
     private data class PendingDeepLink(
@@ -181,7 +182,7 @@ class MainActivity : AppCompatActivity() {
         cacheRepo = SheetCacheRepository(this).apply { loadFromDisk() }
         historyStore = PushHistoryStore(this)
         queueStore = PushQueueStore(this).apply { resetStuckSendingToPending() }
-        bridge = AppSheetBridge { status ->
+        val statusHandler: (BridgeStatus) -> Unit = { status ->
             if (status.syncToken.isNotEmpty()) sessionStore.savedSyncToken = status.syncToken
             if (status.appVersion.isNotEmpty()) sessionStore.savedAppVersion = status.appVersion
             runOnUiThread {
@@ -192,6 +193,11 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        bridge = sharedBridge?.also {
+            it.setStatusListener(statusHandler)
+        } ?: AppSheetBridge(statusHandler).also {
+            sharedBridge = it
+        }
 
         bindViews()
         setupGeckoView()
@@ -200,6 +206,10 @@ class MainActivity : AppCompatActivity() {
         updateStatusHeader()
         renderQueue()
         renderHistory()
+        lifecycleScope.launch {
+            delay(1000L)
+            bridge.pingStatus()
+        }
 
         // Restore last active tab (unless opened via deep link)
         val isDeepLink = intent?.data?.scheme == "ghostpush"
@@ -627,6 +637,8 @@ class MainActivity : AppCompatActivity() {
                 bridge.closePreview()
                 geckoSession.reload()
                 showSnackbar("กำลังรีโหลดหน้า AppSheet")
+                delay(2500L)
+                bridge.pingStatus()
             }
         }
         findViewById<MaterialButton>(R.id.btnWebCapture).setOnClickListener {
@@ -714,9 +726,9 @@ class MainActivity : AppCompatActivity() {
                 dotColor = R.color.semantic_ok
                 label = if (district.isNotEmpty()) district else "พร้อมส่ง"
             }
-            bridgeStatus.hasSchema -> {
+            bridgeStatus.hasSchema || hasToken || district.isNotEmpty() -> {
                 dotColor = R.color.semantic_warn_dot
-                label = "กำลังเชื่อมต่อ"
+                label = if (district.isNotEmpty()) "$district · รอข้อมูล" else "กำลังเชื่อมต่อ"
             }
             else -> {
                 dotColor = R.color.semantic_err
