@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capture_working">กำลังแคปจอ</string>
+    <string name="capture_done">แคปแล้ว</string>
+</resources>

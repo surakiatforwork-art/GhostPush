@@ -101,6 +101,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var geckoView: GeckoView
     private lateinit var webProgressBar: ProgressBar
     private lateinit var viewShutterFlash: View
+    private lateinit var captureMotion: CaptureMotionController
 
     private lateinit var contentFrame: View
     private lateinit var viewStatusDot: View
@@ -143,13 +144,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvNavAppSheet: TextView
 
     // In-app Bottom Slide Sheet Alert (visible over ALL tabs, never covers Capture button)
-    private lateinit var inAppAlertSheet: View
-    private lateinit var viewAlertDot: View
-    private lateinit var tvAlertTitle: TextView
-    private lateinit var tvAlertBody: TextView
-    private lateinit var btnAlertAction: TextView
-    private lateinit var btnAlertClose: View
-    private var alertAutoHideJob: Job? = null
+    private lateinit var alertStack: LinearLayout
+    private data class AlertEntry(
+        val view: View,
+        var remainingMs: Long,
+        var deadlineMs: Long = 0L,
+        var autoHideJob: Job? = null,
+        var dismissing: Boolean = false
+    )
+    private val alertEntries = mutableListOf<AlertEntry>()
     private val expandedHistoryDates = mutableSetOf<String>()
 
     private var connectivityManager: ConnectivityManager? = null
@@ -244,7 +247,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        alertAutoHideJob?.cancel()
+        if (::captureMotion.isInitialized) captureMotion.dispose()
+        alertEntries.forEach {
+            it.autoHideJob?.cancel()
+            it.view.animate().cancel()
+        }
+        alertEntries.clear()
         unregisterNetworkMonitor()
         sharedBridge?.clearStatusListener(statusHandler)
         statusHandler = null
@@ -411,17 +419,16 @@ class MainActivity : AppCompatActivity() {
         ivNavAppSheet = findViewById(R.id.ivNavAppSheet)
         tvNavAppSheet = findViewById(R.id.tvNavAppSheet)
 
-        inAppAlertSheet = findViewById(R.id.inAppAlertSheet)
-        viewAlertDot = findViewById(R.id.viewAlertDot)
-        tvAlertTitle = findViewById(R.id.tvAlertTitle)
-        tvAlertBody = findViewById(R.id.tvAlertBody)
-        btnAlertAction = findViewById(R.id.btnAlertAction)
-        btnAlertClose = findViewById(R.id.btnAlertClose)
-        btnAlertClose.setOnClickListener { hideInAppAlertSheet() }
-        attachSwipeToDismiss(inAppAlertSheet, fromBottom = true)
+        alertStack = findViewById(R.id.alertStack)
 
         webProgressBar = findViewById(R.id.webProgressBar)
         viewShutterFlash = findViewById(R.id.viewShutterFlash)
+        captureMotion = CaptureMotionController(
+            frame = viewShutterFlash.parent as android.widget.FrameLayout,
+            flash = viewShutterFlash,
+            button = findViewById(R.id.btnWebCapture),
+            alertStack = alertStack
+        )
 
         // Initialize the 4 underline filter tabs
         tabFilter.removeAllTabs()
@@ -591,6 +598,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun selectTab(isAppSheet: Boolean) {
         panelPush.visibility = if (isAppSheet) View.GONE else View.VISIBLE
+        if (!isAppSheet && ::captureMotion.isInitialized) captureMotion.clearPreview()
         sessionStore.lastTabIsAppSheet = isAppSheet
 
         val activeColor = ContextCompat.getColor(this, R.color.brand_submit)
@@ -1327,71 +1335,107 @@ class MainActivity : AppCompatActivity() {
         onAction: (() -> Unit)? = null
     ) {
         runOnUiThread {
-            if (isFinishing || isDestroyed || !::inAppAlertSheet.isInitialized) return@runOnUiThread
-            alertAutoHideJob?.cancel()
+            if (isFinishing || isDestroyed || !::alertStack.isInitialized) return@runOnUiThread
+            val view = layoutInflater.inflate(R.layout.item_in_app_alert, alertStack, false)
+            val dot = view.findViewById<View>(R.id.viewAlertDot)
+            val titleView = view.findViewById<TextView>(R.id.tvAlertTitle)
+            val bodyView = view.findViewById<TextView>(R.id.tvAlertBody)
+            val action = view.findViewById<TextView>(R.id.btnAlertAction)
+            val close = view.findViewById<View>(R.id.btnAlertClose)
             val resolvedColorRes = dotColorRes ?: if (isSuccess) R.color.semantic_ok else R.color.semantic_err
-            val dotColor = ContextCompat.getColor(this, resolvedColorRes)
-            viewAlertDot.backgroundTintList = ColorStateList.valueOf(dotColor)
-            tvAlertTitle.text = title
-            tvAlertBody.text = body
+            dot.backgroundTintList = ColorStateList.valueOf(ContextCompat.getColor(this, resolvedColorRes))
+            titleView.text = title
+            bodyView.text = body
+            val entry = AlertEntry(view, if (isSuccess && actionLabel.isNullOrEmpty()) 4000L else 10000L)
 
             if (!actionLabel.isNullOrEmpty() && onAction != null) {
-                btnAlertAction.visibility = View.VISIBLE
-                btnAlertAction.text = actionLabel
-                btnAlertAction.setOnClickListener {
-                    hideInAppAlertSheet()
-                    onAction()
+                action.visibility = View.VISIBLE
+                action.text = actionLabel
+                action.setOnClickListener {
+                    if (!entry.dismissing && entry in alertEntries) {
+                        dismissAlert(entry)
+                        onAction()
+                    }
                 }
             } else {
-                btnAlertAction.visibility = View.GONE
+                action.visibility = View.GONE
             }
+            close.setOnClickListener { dismissAlert(entry) }
+            attachSwipeToDismiss(entry, fromBottom = true)
 
-            inAppAlertSheet.visibility = View.VISIBLE
-            inAppAlertSheet.animate().cancel()
-            inAppAlertSheet.translationX = 0f
-            inAppAlertSheet.translationY = dp(110).toFloat()
-            inAppAlertSheet.alpha = 0f
-            inAppAlertSheet.animate()
-                .translationX(0f)
+            animateAlertStack()
+            // Keep at most three cards. Never reset another card's timeout.
+            while (alertEntries.size >= 3) removeAlert(alertEntries.first(), animateStack = false)
+            alertEntries.add(entry)
+            alertStack.addView(view)
+            view.translationY = dp(110).toFloat()
+            view.alpha = 0f
+            view.animate()
                 .translationY(0f)
                 .alpha(1f)
                 .setDuration(200L)
                 .setInterpolator(PathInterpolator(0.2f, 0f, 0f, 1f))
                 .start()
-
-            scheduleAlertAutoHide(if (isSuccess && actionLabel.isNullOrEmpty()) 4000L else 10000L)
+            scheduleAlertAutoHide(entry)
         }
     }
 
-    private fun scheduleAlertAutoHide(delayMs: Long) {
-        alertAutoHideJob?.cancel()
-        alertAutoHideJob = lifecycleScope.launch {
-            delay(delayMs)
-            hideInAppAlertSheet()
+    private fun animateAlertStack() {
+        if (!::alertStack.isInitialized || !alertStack.isLaidOut) return
+        val parent = alertStack.parent as? android.view.ViewGroup ?: return
+        val transition = android.transition.ChangeBounds().apply {
+            duration = 200L
+            interpolator = PathInterpolator(0.2f, 0f, 0f, 1f)
+            addTarget(alertStack)
+            alertEntries.forEach { addTarget(it.view) }
+        }
+        android.transition.TransitionManager.beginDelayedTransition(parent, transition)
+    }
+
+    private fun scheduleAlertAutoHide(entry: AlertEntry) {
+        if (entry.dismissing || entry !in alertEntries) return
+        entry.autoHideJob?.cancel()
+        entry.deadlineMs = android.os.SystemClock.elapsedRealtime() + entry.remainingMs
+        entry.autoHideJob = lifecycleScope.launch {
+            delay(entry.remainingMs)
+            entry.autoHideJob = null
+            dismissAlert(entry)
         }
     }
 
-    private fun hideInAppAlertSheet(exitDx: Float = 0f, exitDy: Float = dp(110).toFloat()) {
-        alertAutoHideJob?.cancel()
-        if (inAppAlertSheet.visibility != View.VISIBLE) return
-        inAppAlertSheet.animate().cancel()
-        inAppAlertSheet.animate()
+    private fun pauseAlertAutoHide(entry: AlertEntry) {
+        entry.remainingMs = (entry.deadlineMs - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+        entry.autoHideJob?.cancel()
+        entry.autoHideJob = null
+    }
+
+    private fun removeAlert(entry: AlertEntry, animateStack: Boolean = true) {
+        if (entry !in alertEntries) return
+        if (animateStack) animateAlertStack()
+        alertEntries.remove(entry)
+        entry.autoHideJob?.cancel()
+        entry.view.animate().cancel()
+        alertStack.removeView(entry.view)
+    }
+
+    private fun dismissAlert(entry: AlertEntry, exitDx: Float = 0f, exitDy: Float = dp(110).toFloat()) {
+        if (entry.dismissing || entry !in alertEntries) return
+        entry.dismissing = true
+        entry.autoHideJob?.cancel()
+        entry.view.animate().cancel()
+        entry.view.animate()
             .translationX(exitDx)
             .translationY(exitDy)
             .alpha(0f)
             .setDuration(150L)
             .setInterpolator(PathInterpolator(0.3f, 0f, 1f, 1f))
-            .withEndAction {
-                inAppAlertSheet.visibility = View.GONE
-                inAppAlertSheet.translationX = 0f
-                inAppAlertSheet.translationY = 0f
-                inAppAlertSheet.alpha = 1f
-            }
+            .withEndAction { removeAlert(entry) }
             .start()
     }
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
-    private fun attachSwipeToDismiss(view: View, fromBottom: Boolean) {
+    private fun attachSwipeToDismiss(entry: AlertEntry, fromBottom: Boolean) {
+        val view = entry.view
         val touchSlop = ViewConfiguration.get(this).scaledTouchSlop
         val minFlingVel = ViewConfiguration.get(this).scaledMinimumFlingVelocity * 6f
         var downX = 0f
@@ -1402,8 +1446,12 @@ class MainActivity : AppCompatActivity() {
         view.setOnTouchListener { v, ev ->
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    alertAutoHideJob?.cancel()
+                    if (entry.dismissing) return@setOnTouchListener false
+                    pauseAlertAutoHide(entry)
                     v.animate().cancel()
+                    v.translationX = 0f
+                    v.translationY = 0f
+                    v.alpha = 1f
                     downX = ev.rawX
                     downY = ev.rawY
                     axis = 0
@@ -1450,8 +1498,8 @@ class MainActivity : AppCompatActivity() {
                     val w = v.width.coerceAtLeast(1).toFloat()
                     val h = v.height.coerceAtLeast(1).toFloat()
 
-                    val dismissHoriz = axis == 1 && (kotlin.math.abs(dx) > w * 0.28f || kotlin.math.abs(vx) > minFlingVel)
-                    val dismissVert = axis == 2 && if (fromBottom) {
+                    val dismissHoriz = ev.actionMasked == MotionEvent.ACTION_UP && axis == 1 && (kotlin.math.abs(dx) > w * 0.28f || kotlin.math.abs(vx) > minFlingVel)
+                    val dismissVert = ev.actionMasked == MotionEvent.ACTION_UP && axis == 2 && if (fromBottom) {
                         dy > h * 0.38f || dy > dp(34) || vy > minFlingVel
                     } else {
                         -dy > h * 0.38f || -dy > dp(34) || -vy > minFlingVel
@@ -1460,11 +1508,11 @@ class MainActivity : AppCompatActivity() {
                     when {
                         dismissHoriz -> {
                             val dir = if (dx != 0f) kotlin.math.sign(dx) else kotlin.math.sign(vx)
-                            hideInAppAlertSheet(exitDx = dir * w * 1.15f, exitDy = 0f)
+                            dismissAlert(entry, exitDx = dir * w * 1.15f, exitDy = 0f)
                         }
                         dismissVert -> {
                             val dir = if (fromBottom) 1f else -1f
-                            hideInAppAlertSheet(exitDx = 0f, exitDy = dir * (h + dp(80)))
+                            dismissAlert(entry, exitDx = 0f, exitDy = dir * (h + dp(80)))
                         }
                         else -> {
                             v.animate()
@@ -1474,7 +1522,7 @@ class MainActivity : AppCompatActivity() {
                                 .setDuration(150L)
                                 .setInterpolator(PathInterpolator(0.2f, 0f, 0f, 1f))
                                 .start()
-                            scheduleAlertAutoHide(4000L)
+                            scheduleAlertAutoHide(entry)
                         }
                     }
                     axis = 0
@@ -1653,35 +1701,40 @@ class MainActivity : AppCompatActivity() {
             showSnackbar("กรุณาเปิดแท็บ AppSheet ก่อน")
             return
         }
-        // Subtle shutter flash feedback
-        viewShutterFlash.visibility = View.VISIBLE
-        viewShutterFlash.alpha = 0.7f
-        viewShutterFlash.animate().alpha(0f).setDuration(240L).withEndAction {
-            viewShutterFlash.visibility = View.GONE
-        }.start()
+        if (!captureMotion.begin()) return
 
-        geckoView.capturePixels().accept(
-            { bitmap ->
-                if (bitmap == null) {
-                    runOnUiThread { showSnackbar("แคปจอไม่สำเร็จ") }
-                    return@accept
-                }
-                try {
-                    val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-                    val name = "appsheet_$stamp.png"
-                    val saved = saveBitmapToGallery(bitmap, name)
-                    runOnUiThread {
-                        if (saved) showSnackbar("บันทึกภาพแล้ว · Pictures/GhostPush")
-                        else showSnackbar("บันทึกรูปไม่สำเร็จ")
+        try {
+            geckoView.capturePixels().accept(
+                { bitmap ->
+                    if (bitmap == null) {
+                        runOnUiThread { if (!isFinishing && !isDestroyed) { captureMotion.failure(); showSnackbar("แคปจอไม่สำเร็จ") } }
+                        return@accept
                     }
-                } catch (e: Exception) {
-                    runOnUiThread { showSnackbar("แคปจอผิดพลาด: ${e.message}") }
+                    try {
+                        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                        val name = "appsheet_$stamp.png"
+                        val saved = saveBitmapToGallery(bitmap, name)
+                        runOnUiThread {
+                            if (isFinishing || isDestroyed) return@runOnUiThread
+                            if (saved) {
+                                captureMotion.success(bitmap, showPreview = panelPush.visibility != View.VISIBLE)
+                                showSnackbar("บันทึกภาพแล้ว · Pictures/GhostPush")
+                            } else {
+                                captureMotion.failure()
+                                showSnackbar("บันทึกรูปไม่สำเร็จ")
+                            }
+                        }
+                    } catch (e: Exception) {
+                        runOnUiThread { if (!isFinishing && !isDestroyed) { captureMotion.failure(); showSnackbar("แคปจอผิดพลาด: ${e.message}") } }
+                    }
+                },
+                { err ->
+                    runOnUiThread { if (!isFinishing && !isDestroyed) { captureMotion.failure(); showSnackbar("แคปจอไม่สำเร็จ: ${err?.message ?: err}") } }
                 }
-            },
-            { err ->
-                runOnUiThread { showSnackbar("แคปจอไม่สำเร็จ: ${err?.message ?: err}") }
-            }
-        )
+            )
+        } catch (e: Exception) {
+            runOnUiThread { if (!isFinishing && !isDestroyed) { captureMotion.failure(); showSnackbar("แคปจอผิดพลาด: ${e.message}") } }
+        }
     }
 
     private fun saveBitmapToGallery(bitmap: Bitmap, fileName: String): Boolean {
